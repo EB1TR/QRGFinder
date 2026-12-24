@@ -31,6 +31,17 @@ El navegador recuerda el modo, los minutos antes y después, el locator, las fue
 
 ## Despliegue
 
+GitHub Actions prueba cada push a `main` y publica la imagen Linux AMD64 (x86_64) en GHCR si las pruebas pasan. La etiqueta `latest` sigue la última publicación y `sha-xxxxxxx` identifica los siete primeros caracteres del commit. La imagen se construye sin catálogos ni credenciales de ILG.
+
+Para añadir QRGFinder a un Compose existente, incorpora el servicio de [docker-compose.example.yml](docker-compose.example.yml) bajo `services`. Ajusta el puerto y usa un directorio de datos exclusivo, por ejemplo `./data/qrgfinder:/app/data`. Conserva las credenciales en el entorno privado de tu proyecto. Para instalar o actualizar solo este servicio, ejecuta desde ese proyecto
+
+    docker compose pull qrgfinder
+    docker compose up -d --no-deps qrgfinder
+
+La publicación en GitHub no reinicia el servidor de casa. Para volver a una versión anterior, sustituye `latest` por la etiqueta de ese commit y repite ambos comandos.
+
+### Instalación independiente
+
 Copia los ejemplos una sola vez. Si tienes acceso a ILG, completa las dos variables en el archivo privado `.env` antes de iniciar Docker. Sin ellas se consultan las otras tres fuentes. Mantén las credenciales fuera de los archivos de ejemplo y de la carpeta html.
 
     cp docker-compose.example.yml compose.yaml
@@ -41,7 +52,7 @@ Para personalizar el receptor y el locator, copia `html/config.example.js` a `ht
 
 Inicia el servicio con estos comandos.
 
-    docker compose up -d --build
+    docker compose up -d --pull always
     docker compose logs -f
 
 Un servicio en el puerto 8000 con ./data montado en /app/data. Para consultar ILG, definir ILG_USER e ILG_PASS en el entorno de Compose o en un archivo local .env junto a compose.yaml. Recrear con docker compose up -d tras cambiar las credenciales. Para comprobar cambios manualmente, ejecutar docker compose exec qrgfinder python update.py.

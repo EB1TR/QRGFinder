@@ -1,6 +1,6 @@
 services:
   qrgfinder:
-    build: .
+    image: ghcr.io/eb1tr/qrgfinder:latest
     restart: unless-stopped
     ports:
       - "8000:8000"

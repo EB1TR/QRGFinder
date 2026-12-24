@@ -2,7 +2,12 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 vm.runInThisContext(fs.readFileSync('html/catalog.js','utf8'));
-const rows = JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync('data/public/catalogo.json.gz')));
+const rows = process.argv.includes('--sample')
+  ? [4999,5900,6000,6000,6199,7000,7001,12345].map((freq, i) => ({
+      freq, power:null, days:'1234567', source:['aoki','ilg','hfcc','eibi'][i%4], station:'Test '+i,
+      lang:i%2 ? 'spa' : 'eng', signal:i%3 ? '' : 'DATA:MORSE'
+    }))
+  : JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync('data/public/catalogo.json.gz')));
 const search = createSearch(rows);
 for (const freq of ['6000','>5900 <6200','!6000','>=7000 <=7001','12345','<5000','>10000 <5000']) {
   assert.deepEqual(search({freq}), search({freq},false));
