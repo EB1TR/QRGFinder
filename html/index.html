@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" type="image/svg+xml" href="qrgfinder.svg">
+  <title>QRGFinder · Shortwave Broadcast &amp; Utility Station Identifier · by EB1TR</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+  <style>
+    :root {
+      --bg: #282a36;
+      --bg-alt: #1e1f29;
+      --panel: #343746;
+      --border: #44475a;
+      --fg: #f8f8f2;
+      --fg-muted: #bbbbc6;
+      --accent: #bd93f9;
+      --accent2: #6272a4;
+      --danger: #ff5555;
+
+      --src-ilg: #bd93f9;
+      --src-eibi: #50fa7b;
+      --src-aoki: #ffb86c;
+      --src-hfcc: #8be9fd;
+
+      --control-height: 2.2rem;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      padding: 0;
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    h1 {
+      margin: 0;
+      padding: 1rem;
+      font-size: 1.4rem;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .title-left {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2px 10px;
+      align-items: center;
+      line-height: 1.15;
+    }
+    .brand-mark {
+      grid-row: 1 / 3;
+    }
+    @media (max-width: 820px) {
+      .brand-mark { grid-row: 1; width: 28px; height: 28px; }
+      .title-left { column-gap: 5px; }
+    }
+    .tagline {
+      font-size: clamp(10px, .92vw, 12px);
+      font-weight: 500;
+      color: var(--fg-muted);
+    }
+
+    .byline {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      opacity: 0.85;
+    }
+
+    .version-info {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      white-space: nowrap;
+    }
+
+    .panel {
+      background: var(--panel);
+      margin: 0.5rem;
+      padding: 0.8rem 1rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    /* ---------- BARRA DE FILTROS ---------- */
+    .filters-body {
+      overflow: hidden;
+      transition: max-height 0.25s ease;
+      max-height: 320px;
+    }
+    .filters-body.collapsed {
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      margin-top: 0;
+      border-top: 0;
+    }
+
+    .fields-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(140px, 1fr));
+      gap: 0.35rem 1rem;
+      align-items: end;
+      padding: 0.2rem 0.4rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    label {
+      font-size: 0.75rem;
+      margin-bottom: 0.12rem;
+      color: var(--fg-muted);
+    }
+
+    input[type="text"],
+    select, input[type="number"] {
+      background: var(--bg-alt);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      border-radius: 4px;
+      font-size: 0.85rem;
+      padding: 0.25rem 0.45rem;
+      width: 100%;
+      height: var(--control-height);
+    }
+
+    .locator-input,
+    .distance-input {
+      height: var(--control-height);
+      padding: 0.2rem 0.4rem;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg-alt);
+      color: var(--fg);
+      font-size: 0.85rem;
+    }
+
+    .locator-input {
+      width: 6ch;
+      text-transform: uppercase;
+    }
+
+    .distance-input {
+      width: 10ch;
+    }
+
+    /* ---------- CHECKS + LOCATOR + BOTONES ---------- */
+    #matchMode { width: auto; }
+    .check-row .minutes { width: 9ch; }
+    .minutes:disabled { background:#30313c; color:#9093a3; cursor:not-allowed; }
+    .check-row label:has(.minutes:disabled) { color:#9093a3; }
+    .check-row [hidden] { display: none; }
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1rem;
+      margin-top: 0.4rem;
+      padding: 0 0.4rem;
+    }
+
+    .check-row label {
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.8rem;
+    }
+
+    .check-row-buttons {
+      margin-left: auto;
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+    }
+
+    .check-row-buttons button {
+      border-radius: 4px;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.8rem;
+      white-space: nowrap;
+      height: var(--control-height);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 0.8rem;
+      min-width: 90px;
+    }
+
+    #searchBtn {
+      background: var(--accent);
+      color: white;
+    }
+
+    #clearBtn {
+      background: #444;
+      color: #eee;
+    }
+
+    #toggleFiltersBtn {
+      background: var(--accent2);
+      color: #fff;
+    }
+
+    .src-pill {
+      width: 0.8rem;
+      height: 0.8rem;
+      border-radius: 50%;
+    }
+
+    .src-ilg  { background: var(--src-ilg); }
+    .src-eibi { background: var(--src-eibi); }
+    .src-aoki { background: var(--src-aoki); }
+    .src-hfcc { background: var(--src-hfcc); }
+
+    /* ---------- MAPA ---------- */
+    /* ---------- TABLA ---------- */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.4rem;
+      font-size: 0.8rem;
+      background: var(--bg-alt);
+    }
+
+    th, td {
+      padding: 0.35rem 0.4rem;
+      border: 1px solid #1d1e28;
+    }
+
+    th {
+      background: #1d1e27;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    .right { text-align: right; }
+    .center { text-align: center; }
+    .left { text-align: left; }
+
+    .freq {
+      font-weight: 600;
+    }
+
+    .source {
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .source-ilg   { color: var(--src-ilg); }
+    .source-eibi  { color: var(--src-eibi); }
+    .source-aoki  { color: var(--src-aoki); }
+    .source-hfcc  { color: var(--src-hfcc); }
+
+    .off-air {
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    /* ---------- STATUS LINE + SELECTOR DE COLUMNAS ---------- */
+    .status-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
+      font-size: 0.85rem;
+      margin-top: 0.2rem;
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .status-columns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.8rem;
+      align-items: center;
+      flex: 1 1 auto;
+    }
+
+    .status-columns span.label {
+      font-weight: 600;
+      color: var(--fg-muted);
+      margin-right: 0.3rem;
+    }
+
+    .status-columns label {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      margin: 0;
+      font-size: 0.8rem;
+    }
+
+    #apiStatus {
+      flex: 0 0 auto;
+      color: var(--fg-muted);
+      font-size: 0.8rem;
+      white-space: nowrap;
+    }
+
+    .badge {
+      background: var(--accent);
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: white;
+    }
+
+    @media (max-width: 1100px) {
+      .fields-grid {
+        grid-template-columns: repeat(3, minmax(140px, 1fr));
+      }
+    }
+
+    @media (max-width: 700px) {
+      .fields-grid {
+        grid-template-columns: repeat(2, minmax(140px, 1fr));
+      }
+      h1 {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .version-info {
+        margin-top: 0.2rem;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="map.css?v=12">
+  <link rel="stylesheet" href="languages.css?v=3">
+</head>
+<body>
+
+<h1>
+  <div class="title-left">
+    <img class="brand-mark" src="qrgfinder.svg" alt="" width="42" height="42">
+    <span>QRGFinder <span class="byline">by EB1TR</span></span>
+    <span class="tagline">Shortwave Broadcast &amp; Utility Station Identifier</span>
+  </div>
+  <span class="clocks">
+    <span>UTC <time id="utcClock">--:--:--</time></span>
+    <span>Local <time id="localClock">--:--:--</time></span>
+  </span>
+  <div class="receiver-info">
+    <button type="button" id="radioLink" title="Enlazar o pausar el Web-888">Web-888</button>
+    <span id="versionInfo" class="version-info"></span>
+  </div>
+</h1>
+
+<div class="panel">
+  <div class="filters-body" id="filtersBody">
+    <div class="fields-grid">
+      <!-- 1ª fila: 6 campos -->
+      <div class="field">
+        <label for="freqInput">Frecuencia (kHz)</label>
+        <input id="freqInput" type="text" placeholder="6055, >5900, <6200, !10000">
+      </div>
+
+      <div class="field">
+        <label for="freqTolInput">Tolerancia freq (±kHz)</label>
+        <input id="freqTolInput" type="number" step="0.001" min="0" value="1">
+      </div>
+
+      <div class="field">
+        <label for="stationInput">Estación</label>
+        <input id="stationInput" type="text" placeholder="BBC, !China">
+      </div>
+
+      <div class="field">
+        <label for="langInput">Idioma <span aria-hidden="true">▾</span></label>
+        <input id="langInput" aria-haspopup="dialog" type="text" placeholder="spa, !data">
+      </div>
+
+      <div class="field">
+        <label for="powerInput">Potencia (kW)</label>
+        <input id="powerInput" type="text" placeholder="100, >10, !50">
+      </div>
+
+      <div class="field">
+        <label for="ituInput">ITU</label>
+        <input id="ituInput" type="text" placeholder="E, !D">
+      </div>
+
+      <!-- 2ª fila: otros 6 campos -->
+      <div class="field">
+        <label for="targetInput">Destino</label>
+        <input id="targetInput" type="text" placeholder="EAF, 48, !WEU">
+      </div>
+
+      <div class="field">
+        <label for="daysInput">Días</label>
+        <input id="daysInput" type="text" placeholder="1234567, !7">
+      </div>
+
+      <div class="field">
+        <label for="locationInput">Location</label>
+        <input id="locationInput" type="text" placeholder="Issoudun, !Data">
+      </div>
+
+      <div class="field">
+        <label for="remarksInput">Remarks</label>
+        <input id="remarksInput" type="text" placeholder="DRM, !test">
+      </div>
+
+      <div class="field">
+        <label for="timeInput">Hora manual UTC (prioritaria)</label>
+        <input id="timeInput" type="text" placeholder="1800, 2100">
+      </div>
+
+      <div class="field">
+        <label for="distanceInput">Dist (km)</label>
+        <input id="distanceInput" class="distance-input" type="text" placeholder=">500, <2000, =800">
+      </div>
+    </div>
+  </div>
+
+  <div class="check-row">
+    <div class="time-controls">
+      <label>
+        Coincidencias
+        <select id="matchMode">
+          <option value="all" selected>ALL</option>
+          <option value="now">AHORA</option>
+          <option value="window">INTERVALO</option>
+        </select>
+      </label>
+      <label>Antes
+        <input id="beforeMinutes" class="minutes" type="number" min="0" max="10080" step="1" value="10" required disabled> min
+      </label>
+      <label>Después
+        <input id="afterMinutes" class="minutes" type="number" min="0" max="10080" step="1" value="15" required disabled> min
+      </label>
+    </div>
+    <div class="source-controls">
+      <label>
+        <input type="checkbox" id="srcIlg" checked>
+        <span class="src-pill src-ilg"></span> ILG
+      </label>
+
+      <label>
+        <input type="checkbox" id="srcEibi" checked>
+        <span class="src-pill src-eibi"></span> EIBI
+      </label>
+
+      <label>
+        <input type="checkbox" id="srcAoki" checked>
+        <span class="src-pill src-aoki"></span> AOKI
+      </label>
+
+      <label>
+        <input type="checkbox" id="srcHfcc" checked>
+        <span class="src-pill src-hfcc"></span> HFCC
+      </label>
+
+      <label>
+        Loc:
+        <input id="locatorInput" class="locator-input" type="text" value="" maxlength="8">
+      </label>
+    </div>
+    <div class="check-row-buttons">
+      <button id="searchBtn">Buscar</button>
+      <button id="clearBtn">Limpiar</button>
+      <button id="toggleFiltersBtn">Ocultar filtros</button>
+    </div>
+  </div>
+</div>
+
+<div class="panel map-panel">
+  <div id="map"></div>
+  <span id="mapNotice" role="status" hidden>Emisión sin coordenadas</span>
+</div>
+
+<div class="panel results-panel">
+  <div class="status-line">
+    <div class="status-left">
+      <span>Resultados</span>
+      <span class="badge" id="resultsCount">0</span>
+    </div>
+    <nav class="pagination" aria-label="Páginas de resultados">
+      <button id="prevPage" disabled>Anterior</button>
+      <span id="pageInfo" aria-live="polite">Página 0 de 0</span>
+      <button id="nextPage" disabled>Siguiente</button>
+    </nav>
+
+    <div class="status-columns">
+      <span class="label">Columnas:</span>
+      <label><input type="checkbox" id="colFreq" checked> Freq</label>
+      <label><input type="checkbox" id="colStation" checked> Estación</label>
+      <label><input type="checkbox" id="colSource" checked> Fuente</label>
+      <label><input type="checkbox" id="colUtc" checked> UTC</label>
+      <label><input type="checkbox" id="colDays"> Días</label>
+      <label><input type="checkbox" id="colLang" checked> Idioma</label>
+      <label><input type="checkbox" id="colPower" checked> Power</label>
+      <label><input type="checkbox" id="colAzi" checked> Azi</label>
+      <label><input type="checkbox" id="colLocation" checked> Location</label>
+      <label><input type="checkbox" id="colTarget" checked> Target</label>
+      <label><input type="checkbox" id="colItu" checked> ITU</label>
+      <label><input type="checkbox" id="colDist" checked> Dist</label>
+      <label><input type="checkbox" id="colLat"> Lat</label>
+      <label><input type="checkbox" id="colLon"> Lon</label>
+      <label><input type="checkbox" id="colRemarks" checked> Obs</label>
+    </div>
+
+    <div id="apiStatus">–</div>
+  </div>
+
+  <div id="tableViewport">
+    <table>
+      <thead>
+        <tr>
+          <th data-col="freq"     class="right">kHz</th>
+          <th data-col="station"  class="left">Estación</th>
+          <th data-col="source"   class="center">Fuente</th>
+          <th data-col="utc"      class="center">UTC</th>
+          <th data-col="days"     class="center">Días</th>
+          <th data-col="lang"     class="left">Idioma</th>
+          <th data-col="power"    class="center">Potencia (kW)</th>
+          <th data-col="azi"      class="center">Azi</th>
+          <th data-col="location" class="left">Location</th>
+          <th data-col="target"   class="center">Destino</th>
+          <th data-col="itu"      class="center">ITU</th>
+          <th data-col="dist"     class="center">Dist (km)</th>
+          <th data-col="lat"      class="center">Lat</th>
+          <th data-col="lon"      class="center">Lon</th>
+          <th data-col="remarks"  class="left">Observaciones</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<dialog id="languageDetails" aria-labelledby="detailHeading">
+  <form method="dialog"><strong id="detailHeading">Idiomas de la emisión</strong>
+    <button aria-label="Cerrar" autofocus>×</button></form>
+  <div id="detailStation"></div>
+  <dl id="detailCodes"></dl>
+  <small id="detailOriginal"></small>
+</dialog>
+<dialog id="languagePicker" aria-labelledby="languageHeading">
+  <header><strong id="languageHeading">Idiomas y datos</strong>
+    <button id="closeLanguages" aria-label="Cerrar sin aplicar">×</button>
+  </header>
+  <label for="languageDraft">Filtro de idioma · usa ! para excluir</label>
+  <input id="languageDraft" type="text" placeholder="eng,spa,ara,!data">
+  <input id="languageFind" type="search" aria-label="Buscar idioma" placeholder="Buscar por código o nombre…" autofocus>
+  <div class="langLine langHead"><span>Código</span><span>Idioma</span><span>Emisiones</span><span>Incluir</span><span>Excluir</span></div>
+  <div id="languageList"></div>
+  <footer>
+    <button id="resetLanguages">Limpiar</button>
+    <button id="cancelLanguages">Cancelar</button>
+    <button id="applyLanguages">Aplicar</button>
+  </footer>
+</dialog>
+<script src="languages.js?v=3" defer></script>
+<dialog id="radioHelp">
+  <strong>Enlazar el Web-888 en Safari</strong>
+  <p>Arrastra el enlace a la barra de favoritos de Safari y úsalo desde el <a id="receiverUrl" target="_blank" rel="noopener">Web-888</a>.</p>
+  <a id="radioBookmark" draggable="true">QRGFinder SDR</a>
+  <p>El dial actualizará la búsqueda. Haz doble clic en una fila para sintonizar o pulsa «SDR enlazado» para pausar.</p>
+  <form method="dialog"><button>Cerrar</button></form>
+</dialog>
+<script src="config.js"></script>
+<script>
+  document.getElementById('locatorInput').defaultValue = window.qrgConfig?.locator || '';
+</script>
+<script src="web888.js?v=5"></script>
+<script src="preferences.js?v=3"></script>
+<script src="map.js?v=2"></script>
+<script src="catalog.js?v=11"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const clockOptions = {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'};
+  const utcFormat = new Intl.DateTimeFormat('es-ES', {...clockOptions, timeZone:'UTC'});
+  const localFormat = new Intl.DateTimeFormat('es-ES', clockOptions);
+  function tick() {
+    const now = new Date();
+    document.getElementById('utcClock').textContent = utcFormat.format(now);
+    document.getElementById('localClock').textContent = localFormat.format(now);
+    setTimeout(tick, 1000 - now.getMilliseconds());
+  }
+  tick();
+
+  let catalog, requestId = 0, LAST_DATA = [];
+  let map = null;
+  let markersLayer = null;
+
+  let userLatLng = null;
+
+
+  const COLUMN_CHECKBOX_IDS = {
+    freq:     'colFreq',
+    station:  'colStation',
+    source:   'colSource',
+    utc:      'colUtc',
+    days:     'colDays',
+    lang:     'colLang',
+    power:    'colPower',
+    azi:      'colAzi',
+    location: 'colLocation',
+    target:   'colTarget',
+    itu:      'colItu',
+    dist:     'colDist',
+    lat:      'colLat',
+    lon:      'colLon',
+    remarks:  'colRemarks'
+  };
+
+  function colorBySource(source) {
+    const s = (source || '').toLowerCase();
+    if (s.startsWith('ilg'))  return '#bd93f9';
+    if (s.startsWith('eibi')) return '#50fa7b';
+    if (s.startsWith('aoki')) return '#ffb86c';
+    if (s.startsWith('hfcc')) return '#8be9fd';
+    return '#ffffff';
+  }
+
+
+  function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const toRad = d => d * Math.PI / 180;
+
+    const φ1 = toRad(lat1);
+    const φ2 = toRad(lat2);
+    const Δφ = toRad(lat2 - lat1);
+    const Δλ = toRad(lon2 - lon1);
+
+    const a = Math.sin(Δφ/2)**2 +
+              Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ/2)**2;
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+    return R * c;
+  }
+
+  function computeGreatCirclePolyline(lat1, lon1, lat2, lon2, segments = 64) {
+    const toRad = d => d * Math.PI / 180;
+    const toDeg = r => r * 180 / Math.PI;
+
+    const φ1 = toRad(lat1);
+    const λ1 = toRad(lon1);
+    const φ2 = toRad(lat2);
+    const λ2 = toRad(lon2);
+
+    const sinφ1 = Math.sin(φ1), cosφ1 = Math.cos(φ1);
+    const sinφ2 = Math.sin(φ2), cosφ2 = Math.cos(φ2);
+
+    const Δλ = λ2 - λ1;
+    const cosΔλ = Math.cos(Δλ);
+
+    const d = Math.acos(
+      Math.min(1, Math.max(-1, sinφ1 * sinφ2 + cosφ1 * cosφ2 * cosΔλ))
+    );
+
+    if (d === 0 || !isFinite(d)) {
+      return [[lat1, lon1], [lat2, lon2]];
+    }
+
+    const coords = [];
+    for (let i = 0; i <= segments; i++) {
+      const f = i / segments;
+      const A = Math.sin((1-f)*d) / Math.sin(d);
+      const B = Math.sin(f*d) / Math.sin(d);
+
+      const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2);
+      const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2);
+      const z = A * Math.sin(φ1) + B * Math.sin(φ2);
+
+      const φi = Math.atan2(z, Math.sqrt(x*x + y*y));
+      const λi = Math.atan2(y, x);
+
+      coords.push([toDeg(φi), toDeg(λi)]);
+    }
+    return coords;
+  }
+
+  function parseCoord(value, isLat) {
+    return Number.isFinite(value) && Math.abs(value) <= (isLat ? 90 : 180) ? value : null;
+  }
+
+  // Maidenhead -> lat/lon
+  function maidenheadToLatLon(locator) {
+    if (!locator) return null;
+    const grid = locator.trim().toUpperCase();
+    if (grid.length < 2) return null;
+
+    const A = 'A'.charCodeAt(0);
+    let lon = 0;
+    let lat = 0;
+
+    const c0 = grid.charCodeAt(0);
+    const c1 = grid.charCodeAt(1);
+    if (c0 < A || c0 > A+17 || c1 < A || c1 > A+17) {
+      return null;
+    }
+    lon = (c0 - A) * 20 - 180;
+    lat = (c1 - A) * 10 - 90;
+
+    if (grid.length >= 4) {
+      const d0 = parseInt(grid[2], 10);
+      const d1 = parseInt(grid[3], 10);
+      if (Number.isNaN(d0) || Number.isNaN(d1) || d0 < 0 || d0 > 9 || d1 < 0 || d1 > 9) {
+        return null;
+      }
+      lon += d0 * 2;
+      lat += d1 * 1;
+    }
+
+    if (grid.length >= 6) {
+      const e0 = grid.charCodeAt(4);
+      const e1 = grid.charCodeAt(5);
+      if (e0 < A || e0 > A+17 || e1 < A || e1 > A+17) {
+        return null;
+      }
+      lon += (e0 - A) * (5/60);
+      lat += (e1 - A) * (2.5/60);
+    }
+
+    if (grid.length === 2) {
+      lon += 10;
+      lat += 5;
+    } else if (grid.length === 4) {
+      lon += 1;
+      lat += 0.5;
+    } else if (grid.length >= 6) {
+      lon += 2.5/60;
+      lat += 1.25/60;
+    }
+
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return null;
+    }
+    return [lat, lon];
+  }
+
+  // Distancia: varios términos tipo "<800, >2000, =500"
+  const DIST_RE = /^(<=|>=|<|>|=)?\s*(\d+(?:\.\d+)?)$/;
+
+  function parseDistanceFilters(str) {
+    if (!str) return [];
+    const s = str.trim();
+    if (!s) return [];
+    const tokens = s.split(/[,\s]+/);
+    const filters = [];
+
+    for (const tok of tokens) {
+      const t = tok.trim();
+      if (!t) continue;
+      const m = t.match(DIST_RE);
+      if (!m) continue;
+      const op = m[1] || '=';
+      const value = parseFloat(m[2]);
+      if (!isNaN(value)) {
+        filters.push({ op, value });
+      }
+    }
+    return filters;
+  }
+
+  function distancePasses(distKm, filters) {
+    if (!filters || filters.length === 0) return true;
+    if (distKm == null || !isFinite(distKm)) return false;
+
+    for (const f of filters) {
+      const v = f.value;
+      let ok = true;
+      switch (f.op) {
+        case '<':  ok = distKm <  v; break;
+        case '>':  ok = distKm >  v; break;
+        case '<=': ok = distKm <= v; break;
+        case '>=': ok = distKm >= v; break;
+        case '=':
+        default:
+          ok = Math.abs(distKm - v) < 0.5;
+          break;
+      }
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  function updateColumnVisibility() {
+    for (const [colKey, checkboxId] of Object.entries(COLUMN_CHECKBOX_IDS)) {
+      const checkbox = document.getElementById(checkboxId);
+      const visible = !checkbox || checkbox.checked;
+      const display = visible ? '' : 'none';
+
+      const headerCells = document.querySelectorAll(`th[data-col="${colKey}"]`);
+      headerCells.forEach(th => th.style.display = display);
+
+      const dataCells = document.querySelectorAll(`td[data-col="${colKey}"]`);
+      dataCells.forEach(td => td.style.display = display);
+    }
+  }
+
+  let pageRows = [], pageOptions, pageOffset = 0;
+  let pageSize = 1;
+  let selectedEmission = null;
+
+  function showMapSelection(rows) {
+    if (!rows.includes(selectedEmission)) selectedEmission = null;
+    const body = document.getElementById('resultsBody');
+    Array.from(body.rows).forEach((tr, i) => {
+      tr.setAttribute('aria-selected', String(rows[i] === selectedEmission));
+    });
+    const missing = selectedEmission && (selectedEmission.lat == null || selectedEmission.lon == null);
+    document.getElementById('mapNotice').hidden = !missing;
+    updateMap(selectedEmission ? [selectedEmission] : rows);
+  }
+
+  function resizeResults() {
+    const viewport = document.getElementById('tableViewport');
+    const height = parseFloat(getComputedStyle(viewport).getPropertyValue('--row-height'));
+    const header = viewport.querySelector('thead').getBoundingClientRect().height;
+    const capacity = Math.max(1, Math.floor((viewport.clientHeight - header - 2) / height));
+    if (capacity === pageSize) return;
+    pageSize = capacity;
+    renderResults(pageRows, pageOptions, Math.floor(pageOffset / pageSize) * pageSize);
+  }
+
+  function renderResults(rows, options, offset = 0) {
+    pageRows = rows;
+    pageOffset = offset;
+    pageOptions = options;
+    document.getElementById('prevPage').disabled = offset === 0;
+    document.getElementById('nextPage').disabled = offset + pageSize >= rows.length;
+    const total = rows.length;
+    const pages = Math.ceil(total / pageSize);
+    const current = total ? Math.floor(offset / pageSize) + 1 : 0;
+    document.getElementById('pageInfo').textContent = `Página ${current} de ${pages}`;
+    rows = rows.slice(offset, offset + pageSize);
+    const { highlightOffAir } = options || {};
+    const tbody = document.getElementById('resultsBody');
+    const activeAtRender = timeWindow(options?.interval?.now ?? new Date());
+    const countEl = document.getElementById('resultsCount');
+
+    tbody.innerHTML = '';
+    countEl.textContent = total > pageSize ? `${offset + 1}–${offset + rows.length} de ${total}` : String(total);
+
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+
+      const freqVal   = (typeof r.freq === 'number' ? r.freq : r.freq);
+      const station   = r.station ?? '';
+      const sourceRaw = r.source ?? '';
+
+      const startStr  = r.start ?? '';
+      const stopStr   = r.stop  ?? '';
+      const daysStr   = r.days  ?? '';
+
+      const power  = r.power ?? '';
+      const azi    = r.azi ?? '';
+      const loc    = r.location ?? '';
+      const target = r.target ?? '';
+      const itu    = r.itu ?? '';
+      const latStr = r.lat ?? '';
+      const lonStr = r.lon ?? '';
+      const remarks= r.remarks ?? '';
+
+      const onAirNow = activeAtRender(r);
+
+      const tdFreq = document.createElement('td');
+      tdFreq.className = 'freq right';
+      tdFreq.dataset.col = 'freq';
+      if (typeof freqVal === 'number') {
+        tdFreq.textContent = freqVal.toFixed(1);
+      } else if (freqVal != null) {
+        tdFreq.textContent = freqVal;
+      }
+      tr.appendChild(tdFreq);
+
+      const tdStation = document.createElement('td');
+      tdStation.className = 'left';
+      tdStation.dataset.col = 'station';
+      tdStation.textContent = station;
+      tr.appendChild(tdStation);
+
+      const tdSource = document.createElement('td');
+      tdSource.className = 'source center';
+      tdSource.dataset.col = 'source';
+      const s = (sourceRaw || '').toLowerCase();
+      let shortSrc = sourceRaw;
+      if (s.startsWith('ilg')) shortSrc = 'ILG';
+      else if (s.startsWith('eibi')) shortSrc = 'EIBI';
+      else if (s.startsWith('aoki')) shortSrc = 'AOKI';
+      else if (s.startsWith('hfcc')) shortSrc = 'HFCC';
+
+      if (s.startsWith('ilg')) tdSource.classList.add('source-ilg');
+      else if (s.startsWith('eibi')) tdSource.classList.add('source-eibi');
+      else if (s.startsWith('aoki')) tdSource.classList.add('source-aoki');
+      else if (s.startsWith('hfcc')) tdSource.classList.add('source-hfcc');
+
+      tdSource.textContent = shortSrc;
+      tr.appendChild(tdSource);
+
+      const tdUTC = document.createElement('td');
+      tdUTC.className = 'center';
+      tdUTC.dataset.col = 'utc';
+      const hs = startStr ? startStr.toString().padStart(4, '0') : '';
+      const he = stopStr  ? stopStr.toString().padStart(4, '0')  : '';
+      tdUTC.textContent = (hs && he) ? `${hs}-${he}` : '';
+      if (options?.interval) {
+        const phase = onAirNow ? 'live' : options.interval.phase(r);
+        tr.dataset.phase = phase;
+        const description = {before:'Ya finalizada', after:'Próxima emisión', live:'En emisión', both:'Finalizada y próxima a repetirse'}[phase];
+        tdUTC.title = tdUTC.textContent + ' · ' + description;
+        tdUTC.setAttribute('aria-label', tdUTC.title);
+      }
+      if (highlightOffAir && !onAirNow) tdUTC.classList.add('off-air');
+      tr.appendChild(tdUTC);
+
+      const tdDays = document.createElement('td');
+      tdDays.className = 'center';
+      tdDays.dataset.col = 'days';
+      tdDays.textContent = r.day_rule || daysStr;
+      if (highlightOffAir && !onAirNow) tdDays.classList.add('off-air');
+      tr.appendChild(tdDays);
+
+      const tdLang = document.createElement('td');
+      tdLang.className = 'left';
+      tdLang.dataset.col = 'lang';
+      detailCell(tdLang, displayLanguage(r), r);
+      tr.appendChild(tdLang);
+
+      const tdPower = document.createElement('td');
+      tdPower.className = 'center';
+      tdPower.dataset.col = 'power';
+      tdPower.textContent = (power !== null && power !== undefined) ? power : '';
+      tr.appendChild(tdPower);
+
+      const tdAzi = document.createElement('td');
+      tdAzi.className = 'center';
+      tdAzi.dataset.col = 'azi';
+      tdAzi.textContent = azi;
+      tr.appendChild(tdAzi);
+
+      const tdLoc = document.createElement('td');
+      tdLoc.className = 'left';
+      tdLoc.dataset.col = 'location';
+      tdLoc.textContent = loc;
+      tr.appendChild(tdLoc);
+
+      const tdTarget = document.createElement('td');
+      tdTarget.className = 'center';
+      tdTarget.dataset.col = 'target';
+      detailCell(tdTarget, displayTarget(r), r);
+      tdTarget.title = [r.target_raw, target].filter(Boolean).join(' · ');
+      tr.appendChild(tdTarget);
+
+      const tdItu = document.createElement('td');
+      tdItu.className = 'center';
+      tdItu.dataset.col = 'itu';
+      detailCell(tdItu, itu, r);
+      tr.appendChild(tdItu);
+
+      const tdDist = document.createElement('td');
+      tdDist.className = 'center';
+      tdDist.dataset.col = 'dist';
+      let distKm = null;
+      if (userLatLng) {
+        const lat = parseCoord(latStr, true);
+        const lon = parseCoord(lonStr, false);
+        if (lat !== null && lon !== null) {
+          distKm = haversineDistanceKm(userLatLng[0], userLatLng[1], lat, lon);
+        }
+      }
+      tdDist.textContent = (distKm != null && isFinite(distKm)) ? distKm.toFixed(0) : '';
+      tr.appendChild(tdDist);
+
+      const tdLat = document.createElement('td');
+      tdLat.className = 'center';
+      tdLat.dataset.col = 'lat';
+      tdLat.textContent = r.lat == null ? '' : r.lat.toFixed(6);
+      tr.appendChild(tdLat);
+
+      const tdLon = document.createElement('td');
+      tdLon.className = 'center';
+      tdLon.dataset.col = 'lon';
+      tdLon.textContent = r.lon == null ? '' : r.lon.toFixed(6);
+      tr.appendChild(tdLon);
+
+      const tdObs = document.createElement('td');
+      tdObs.className = 'left';
+      tdObs.dataset.col = 'remarks';
+      tdObs.textContent = remarks;
+      tr.appendChild(tdObs);
+
+      for (const cell of tr.cells) {
+        if (!cell.title) cell.title = cell.textContent;
+      }
+      tr.tabIndex = 0;
+      tr.ondblclick = () => web888.tune(r.freq);
+      tr.onclick = event => {
+        if (event.detail > 1) return;
+        selectedEmission = selectedEmission === r ? null : r;
+        showMapSelection(rows);
+      };
+      tr.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          tr.click();
+        }
+      };
+      tbody.appendChild(tr);
+    }
+
+    updateColumnVisibility();
+    showMapSelection(rows);
+  }
+
+  function getUserLatLngFromLocator() {
+    const el = document.getElementById('locatorInput');
+    if (!el) return null;
+    const loc = el.value || '';
+    return maidenheadToLatLon(loc);
+  }
+
+  const beforeMinutes = document.getElementById('beforeMinutes');
+  const afterMinutes = document.getElementById('afterMinutes');
+
+  function syncMinutes() {
+    const disabled = document.getElementById('matchMode').value !== 'window' ||
+      document.getElementById('timeInput').value.trim() !== '';
+    beforeMinutes.disabled = afterMinutes.disabled = disabled;
+  }
+
+  function applyTimeAndDistanceFilter() {
+    const mode = document.getElementById('matchMode').value;
+    if (!beforeMinutes.checkValidity() || !afterMinutes.checkValidity()) return;
+    const now = new Date();
+    const matches = beforeMinutes.disabled ? timeWindow(now) :
+      timeWindow(now, afterMinutes.valueAsNumber, beforeMinutes.valueAsNumber);
+    const timeStr        = document.getElementById('timeInput').value.trim();
+    const distanceStr    = document.getElementById('distanceInput').value.trim();
+    const distFilters    = parseDistanceFilters(distanceStr);
+
+    const baseRows = LAST_DATA || [];
+    userLatLng = getUserLatLngFromLocator();
+
+    const hasExplicitTime = (timeStr !== '');
+
+    let rows = baseRows.filter(entry => {
+      if (!hasExplicitTime && mode !== 'all' && !matches(entry)) {
+        return false;
+      }
+
+      if (distFilters.length > 0) {
+        if (!userLatLng) return false;
+        const lat = parseCoord(entry.lat ?? '', true);
+        const lon = parseCoord(entry.lon ?? '', false);
+        if (lat === null || lon === null) return false;
+        const distKm = haversineDistanceKm(userLatLng[0], userLatLng[1], lat, lon);
+        if (!distancePasses(distKm, distFilters)) return false;
+      }
+
+      return true;
+    });
+
+    const interval = !hasExplicitTime && mode === 'window'
+      ? {now, phase: intervalPhase(now, beforeMinutes.valueAsNumber, afterMinutes.valueAsNumber)}
+      : null;
+    if (!hasExplicitTime && mode !== 'now') {
+      rows = orderByTime(rows, now, interval?.phase);
+    }
+    renderResults(rows, { interval, highlightOffAir: !hasExplicitTime && mode === 'all' });
+  }
+
+  async function searchCatalog() {
+    const id = ++requestId;
+    preferences.saveFilters();
+    syncMinutes();
+    if (!beforeMinutes.reportValidity() || !afterMinutes.reportValidity()) return;
+    const apiStatusEl = document.getElementById('apiStatus');
+
+    const freqVal     = document.getElementById('freqInput').value.trim();
+    const freqTolVal  = document.getElementById('freqTolInput').value.trim();
+    const stationVal  = document.getElementById('stationInput').value.trim();
+    const langVal     = document.getElementById('langInput').value.trim();
+    const powerVal    = document.getElementById('powerInput').value.trim();
+    const ituVal      = document.getElementById('ituInput').value.trim();
+    const targetVal   = document.getElementById('targetInput').value.trim();
+    const daysVal     = document.getElementById('daysInput').value.trim();
+    const locationVal = document.getElementById('locationInput').value.trim();
+    const remarksVal  = document.getElementById('remarksInput').value.trim();
+    const timeVal     = document.getElementById('timeInput').value.trim();
+
+    const srcIlg  = document.getElementById('srcIlg').checked;
+    const srcEibi = document.getElementById('srcEibi').checked;
+    const srcAoki = document.getElementById('srcAoki').checked;
+    const srcHfcc = document.getElementById('srcHfcc').checked;
+
+    const sources = [];
+    if (srcIlg)  sources.push('ilg');
+    if (srcEibi) sources.push('eibi');
+    if (srcAoki) sources.push('aoki');
+    if (srcHfcc) sources.push('hfcc');
+
+    if (sources.length === 0) {
+      apiStatusEl.textContent = 'Selecciona alguna fuente.';
+      apiStatusEl.style.color = '#ff5555';
+      LAST_DATA = [];
+      renderResults([], { highlightOffAir: false });
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if (freqVal     !== '') params.set('freq', freqVal);
+    if (freqTolVal  !== '') params.set('freq_tol', freqTolVal);
+    if (stationVal  !== '') params.set('station', stationVal);
+    if (langVal     !== '') params.set('lang', langVal);
+    if (powerVal    !== '') params.set('power', powerVal);
+    if (ituVal      !== '') params.set('itu', ituVal);
+    if (targetVal   !== '') params.set('target', targetVal);
+    if (daysVal     !== '') params.set('days', daysVal);
+    if (locationVal !== '') params.set('location', locationVal);
+    if (remarksVal  !== '') params.set('remarks', remarksVal);
+    if (timeVal     !== '') params.set('time', timeVal);
+
+    params.set('source', sources.join(','));
+
+
+    apiStatusEl.textContent = 'Buscando…';
+    apiStatusEl.style.color = 'var(--fg-muted)';
+
+    try {
+      const t0 = performance.now();
+      const search = await (catalog ??= loadCatalog());
+      if (id !== requestId) return;
+      const data = search(Object.fromEntries(params));
+      selectedEmission = null;
+      LAST_DATA = data;
+      const ms = Math.round(performance.now() - t0);
+
+      applyTimeAndDistanceFilter();
+
+      apiStatusEl.textContent = `Consulta en ${ms} ms`;
+      apiStatusEl.style.color = '#8be9fd';
+    } catch (err) {
+      if (id !== requestId) return;
+      catalog = null;
+      console.error(err);
+      apiStatusEl.textContent = `Error: ${err.message}`;
+      apiStatusEl.style.color = '#ff5555';
+      LAST_DATA = [];
+      renderResults([], { highlightOffAir: false });
+    }
+  }
+
+  function clearFilters() {
+    ++requestId;
+    [
+      'freqInput','freqTolInput','stationInput','langInput',
+      'powerInput','ituInput','targetInput','daysInput',
+      'locationInput','remarksInput'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (id === 'freqTolInput') {
+        el.value = '1';
+      } else {
+        el.value = '';
+      }
+    });
+
+    document.getElementById('timeInput').value = '';
+    syncMinutes();
+    document.getElementById('distanceInput').value = '';
+    preferences.saveFilters();
+
+    LAST_DATA = [];
+    renderResults([], {});
+    document.getElementById('resultsBody').innerHTML = '';
+    const apiStatusEl = document.getElementById('apiStatus');
+    apiStatusEl.textContent = '–';
+    apiStatusEl.style.color = 'var(--fg-muted)';
+    updateMap([]);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    preferences.init();
+    catalog = loadCatalog().catch(error => {
+      catalog = null;
+      document.getElementById('versionInfo').textContent = error.message;
+      throw error;
+    });
+    catalog.catch(() => {});
+    if (window.L) setupMap();
+    else document.getElementById('map').textContent = 'Mapa no disponible. Comprueba la conexión a Internet.';
+    const viewport = document.getElementById('tableViewport');
+    new ResizeObserver(resizeResults).observe(viewport);
+    new ResizeObserver(() => {
+      if (!map) return;
+      map.invalidateSize({pan:false});
+      fitRoutes();
+    }).observe(document.getElementById('map'));
+    resizeResults();
+    document.getElementById('prevPage').onclick = () => renderResults(pageRows, pageOptions, pageOffset - pageSize);
+    document.getElementById('nextPage').onclick = () => renderResults(pageRows, pageOptions, pageOffset + pageSize);
+    const searchBtn = document.getElementById('searchBtn');
+    const clearBtn  = document.getElementById('clearBtn');
+    const toggleBtn = document.getElementById('toggleFiltersBtn');
+
+    searchBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      searchCatalog();
+    });
+    clearBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      clearFilters();
+    });
+
+    const filtersBody = document.getElementById('filtersBody');
+    toggleBtn.addEventListener('click', () => {
+      const collapsed = filtersBody.classList.toggle('collapsed');
+      preferences.save('collapsed', collapsed);
+      toggleBtn.textContent = collapsed ? 'Mostrar filtros' : 'Ocultar filtros';
+    });
+
+    [
+      'freqInput','freqTolInput','stationInput','langInput',
+      'powerInput','ituInput','targetInput','daysInput',
+      'locationInput','remarksInput'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('keyup', (e) => {
+        if (e.key === 'Enter') searchCatalog();
+      });
+    });
+
+    const locatorEl = document.getElementById('locatorInput');
+    locatorEl.addEventListener('input', () => {
+      locatorEl.value = locatorEl.value.toUpperCase();
+    });
+    locatorEl.addEventListener('change', () => {
+      applyTimeAndDistanceFilter();
+    });
+    locatorEl.addEventListener('keyup', (e) => {
+      if (e.key === 'Enter') applyTimeAndDistanceFilter();
+    });
+
+    const distEl = document.getElementById('distanceInput');
+    distEl.addEventListener('change', applyTimeAndDistanceFilter);
+    distEl.addEventListener('keyup', (e) => {
+      if (e.key === 'Enter') applyTimeAndDistanceFilter();
+    });
+
+    const timeEl = document.getElementById('timeInput');
+    syncMinutes();
+    timeEl.addEventListener('input', syncMinutes);
+    timeEl.addEventListener('change', () => {
+      searchCatalog();
+    });
+    timeEl.addEventListener('keyup', (e) => {
+      if (e.key === 'Enter') searchCatalog();
+    });
+
+    document.getElementById('srcIlg').addEventListener('change', searchCatalog);
+    document.getElementById('srcEibi').addEventListener('change', searchCatalog);
+    document.getElementById('srcAoki').addEventListener('change', searchCatalog);
+    document.getElementById('srcHfcc').addEventListener('change', searchCatalog);
+
+    const mode = document.getElementById('matchMode');
+    let lastMinute = Math.floor(Date.now() / 60000);
+    setInterval(() => {
+      const minute = Math.floor(Date.now() / 60000);
+      if (minute === lastMinute || document.hidden) return;
+      lastMinute = minute;
+      if (mode.value !== 'all' && !timeEl.value.trim() && LAST_DATA.length && pageOffset === 0)
+        applyTimeAndDistanceFilter();
+    }, 5000);
+    mode.addEventListener('change', () => {
+      timeEl.value = '';
+      searchCatalog();
+    });
+    for (const field of [beforeMinutes, afterMinutes]) {
+      field.addEventListener('change', searchCatalog);
+      field.addEventListener('keydown', event => {
+        if (event.key === 'Enter') field.blur();
+      });
+    }
+
+    for (const checkboxId of Object.values(COLUMN_CHECKBOX_IDS)) {
+      const cb = document.getElementById(checkboxId);
+      if (!cb) continue;
+      cb.addEventListener('change', () => { updateColumnVisibility(); resizeResults(); });
+    }
+
+    updateColumnVisibility();
+
+    userLatLng = getUserLatLngFromLocator();
+    updateMap([]);
+    searchCatalog();
+    web888.init();
+  });
+</script>
+
+</body>
+</html>

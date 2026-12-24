@@ -1,0 +1,13 @@
+*
+!html/
+!html/**
+!server.py
+!update.py
+!sources.py
+!normalize.py
+!vocabulary.py
+!seasons.py
+!iso.tab
+!ilg_config.py
+!changes.py
+html/config.js

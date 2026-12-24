@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>QRGFinder</title>
+  <defs>
+    <linearGradient id="ring" x1="9" y1="8" x2="53" y2="54" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8be9fd"/>
+      <stop offset="1" stop-color="#bd93f9"/>
+    </linearGradient>
+  </defs>
+  <circle cx="29" cy="29" r="24" fill="#1e1f29" stroke="url(#ring)" stroke-width="7"/>
+  <path d="M43 43 58 58" stroke="#bd93f9" stroke-width="8" stroke-linecap="round"/>
+  <path d="M13 30h6l5-12 8 22 5-13 3 3h5" fill="none" stroke="#8be9fd" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

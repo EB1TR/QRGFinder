@@ -1,0 +1,97 @@
+# QRGFinder
+
+**Shortwave Broadcast & Utility Station Identifier**
+*by EB1TR*
+
+## Desarrollo local
+
+Desde QRGFinder, prepara la configuración pública del navegador y genera el catálogo antes de servirlo. Omite la copia si ya tienes configurado el receptor.
+
+    cp html/config.example.js html/config.js
+    python3 -m venv .venv
+    .venv/bin/python -m pip install requests dbfread
+    .venv/bin/python update.py
+
+    cd html
+    python3 -m http.server
+
+Abrir http://localhost:8000 en un navegador con DecompressionStream. El mapa usa Leaflet y OpenStreetMap. El enlace html/data apunta a ../data/public. Solo se debe servir html/. El catálogo completo se descarga al navegador. Mantener el servicio en la red privada.
+
+## Buscar
+
+- ALL muestra todas las coincidencias, primero las activas.
+- AHORA comprueba el día y la hora UTC. El inicio está incluido y el final excluido. Una emisión nocturna pertenece al día en que comienza.
+- INTERVALO incluye las emisiones que se solapan con la ventana de escucha. Antes y Después admiten de 0 a 10080 minutos por separado y empiezan con 10 y 15. Ambos quedan desactivados en ALL, AHORA y con hora manual.
+- La hora manual HHMM tiene prioridad y busca por hora sin día de la semana. Cambiar el selector borra la hora manual.
+- La primera página de los modos en directo se recalcula cada minuto. El mapa muestra la página actual. La paginación se adapta al alto disponible. En ventanas de escritorio desde 960 × 600 se mantiene la vista fija. En pantallas menores se permite desplazar la página. Recargar la web para descargar el catálogo nuevo.
+
+## Preferencias locales
+
+El navegador recuerda el modo, los minutos antes y después, el locator, las fuentes, las columnas visibles, el panel de filtros abierto o cerrado y el mapa claro u oscuro. Se guardan en localStorage por navegador, dirección y puerto. Se guardan también todos los filtros al editarlos. Al abrir la página se consulta automáticamente el catálogo. La primera visita muestra todas las emisiones paginadas en ALL. En visitas posteriores se respetan los filtros, el modo y las fuentes guardados. Limpiar restablece los filtros y conserva las preferencias de vista. La página de resultados y la emisión seleccionada no se guardan.
+
+## Despliegue
+
+Copia los ejemplos una sola vez. Si tienes acceso a ILG, completa las dos variables en el archivo privado `.env` antes de iniciar Docker. Sin ellas se consultan las otras tres fuentes. Mantén las credenciales fuera de los archivos de ejemplo y de la carpeta html.
+
+    cp docker-compose.example.yml compose.yaml
+    cp .env.example .env
+    chmod 600 .env
+
+Para personalizar el receptor y el locator, copia `html/config.example.js` a `html/config.js`, edita la copia y activa el montaje comentado en `compose.yaml`. Estos ajustes son visibles en el navegador. El catálogo se genera al arrancar y puede tardar unos minutos.
+
+Inicia el servicio con estos comandos.
+
+    docker compose up -d --build
+    docker compose logs -f
+
+Un servicio en el puerto 8000 con ./data montado en /app/data. Para consultar ILG, definir ILG_USER e ILG_PASS en el entorno de Compose o en un archivo local .env junto a compose.yaml. Recrear con docker compose up -d tras cambiar las credenciales. Para comprobar cambios manualmente, ejecutar docker compose exec qrgfinder python update.py.
+
+En desarrollo, prepara el entorno una sola vez desde QRGFinder con `python3 -m venv .venv` y `.venv/bin/python -m pip install requests dbfread`.
+
+Para configurar ILG una vez, ejecuta `.venv/bin/python update.py --configurar-ilg` o `docker compose exec qrgfinder python update.py --configurar-ilg`. Tras descargar y publicar correctamente, se guarda el acceso en texto plano en `data/ilg.json` con permisos 0600. Sirve únicamente html/ y mantén privado el bind. Las variables ILG_USER e ILG_PASS tienen prioridad si ambas están definidas. El actualizador lee la fecha del DBF y rechaza ediciones anteriores a la publicada.
+
+En desarrollo, desde QRGFinder, `.venv/bin/python update.py --ilg` actualiza solo ILG con requests y dbfread instalados. Si tampoco hay credenciales en el bind, pide las credenciales sin guardarlas. Recarga la página después. Las fechas de más de una semana aparecen en naranja.
+
+El contenedor y `.venv/bin/python server.py` consultan al arrancar y a las 00:00, 06:00, 12:00 y 18:00 UTC. El servidor estático de desarrollo no ejecuta el programador. Para comprobar las cuatro fuentes una vez, usa `.venv/bin/python update.py`.
+
+La primera consulta guarda en `data/fuentes.json` los identificadores HTTP (ETag y Last-Modified) y las huellas SHA-256 de los datos utilizados. Las siguientes consultas solicitan solo los recursos modificados. Si el proveedor devuelve el archivo completo, se compara su contenido. EiBi usa tanto el CSV como el README. Cuando cambia uno se necesitan ambos para procesar la fuente. Solo se normalizan las fuentes modificadas. Si ninguna cambia se conservan intactos el catálogo y las incidencias. Las fechas en la cabecera indican la última incorporación de datos, o la edición del DBF para ILG.
+
+La comprobación de medianoche incluye los cambios de temporada. A comienza el último domingo de marzo y B el último domingo de octubre. Enero y febrero usan la B del año anterior. Cada intento recalcula la temporada. ILG usa una URL estable para la base estándar. Si un proveedor falla, se conserva su última copia. Sin copia local se prueba la temporada anterior de los proveedores estacionales. El siguiente intento programado vuelve a solicitar la vigente.
+
+El encabezado muestra la temporada solicitada cuando corresponde y la fecha UTC de descarga de cada fuente, no la fecha individual de verificación de cada emisión. Los errores salen en los logs y data/incidencias.json contiene valores anómalos fuera de la web. El archivo público se sustituye de forma atómica.
+
+## Formato de las emisiones
+
+| Campo | Convención |
+| --- | --- |
+| freq, power | kHz con un decimal en pantalla, kW. Un dato ausente se guarda como null. |
+| lat, lon | Grados decimales con signo. Sur y oeste negativos. Seis decimales de presentación. |
+| source, updated, season | Proveedor, fecha AAAAMMDD y temporada cuando consta. |
+| itu, home | País del transmisor según el proveedor, y país de la emisora si EiBi lo distingue. |
+| days, start, stop | 1 domingo a 7 sábado, puntos para días inactivos. HHMM UTC con 2400 como fin. |
+| day_rule | Excepciones EiBi. Se evalúan fechas como 24Dec, ordinales como 1.Sa y Last7. Las reglas inciertas como irr se conservan en ALL y se excluyen del horario en directo. |
+| lang, lang_raw, signal | ISO 639-3 cuando hay equivalencia, und si no se identifica. Se conserva el original. Los modos de señal se distinguen de los idiomas. |
+| target, target_raw | CIRAF para HFCC e ILG cuando hay zonas. ITU para países, REG para regiones EiBi, ILG para códigos propios sin CIRAF. No se inventan zonas para AOKI. |
+| azi | Tres dígitos en grados o ND cuando se indica explícitamente. |
+
+La tabla muestra los idiomas en minúsculas (som, spa, eng) y los destinos en mayúsculas (EAF). Si solo se conoce la zona CIRAF se muestra su código, por ejemplo 48. Al pasar el ratón por las celdas se pueden consultar los valores originales y la zona disponible. Las señales DATA: de ILG aparecen como data. En Idioma, data las selecciona y !data las excluye. Las demás señales sin idioma aparecen con un guion.
+
+El buscador también consulta los valores originales de idioma y destino. Se conservan las coincidencias de distintos proveedores. La precisión de las posiciones depende del fichero de origen.
+
+## Referencias y pruebas
+
+- [AOKI B26](https://www1.m2.mediacat.ne.jp/binews/us/xz/xzb26.zip) utiliza el TXT detallado del ZIP.
+- [EiBi](http://www.eibispace.de/dx/README.TXT) define códigos, días, emplazamientos y vigencia. El servidor utiliza HTTP.
+- [HFCC B26](https://new.hfcc.org/data/b26/b26allx2.zip) incluye las tablas de sitios, entidades e idiomas.
+- [ILG](https://www.ilgradio.com/structure/intro-fields.html) documenta la base DBF.
+- [SIL ISO 639-3](https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab) proporciona iso.tab.
+
+Con requests y dbfread instalados, ejecutar python3 -m unittest. Para comprobar el buscador con el catálogo publicado, ejecutar node check.cjs. Node no es necesario para servir la web.
+
+## Web-888 en Safari
+
+Desde QRGFinder, pulsar Web-888 y arrastrar el enlace QRGFinder SDR a la barra de favoritos. El favorito contiene JavaScript y se genera para la dirección de QRGFinder que estés usando. Si cambias de puerto o servidor, vuelve a crearlo.
+
+Abre el receptor en Safari y pulsa el favorito. El enlace lee el dial cada 250 ms y actualiza la frecuencia de búsqueda cuando cambia. Conserva los demás filtros. Un doble clic en una fila envía la frecuencia al receptor con su modo y zoom actuales. Un clic simple sigue seleccionando el mapa.
+
+Pulsar SDR enlazado para pausar ambos sentidos. Si recargas el receptor vuelve a pulsar el favorito. Safari debe permitir abrir la ventana. No se instala nada en el receptor. Para probar sin hardware ejecutar node check-web888.cjs.

@@ -1,0 +1,12 @@
+services:
+  qrgfinder:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      # - ./html/config.js:/app/html/config.js:ro
+    environment:
+      ILG_USER: ${ILG_USER:-}
+      ILG_PASS: ${ILG_PASS:-}
