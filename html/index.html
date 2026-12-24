@@ -347,7 +347,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="map.css?v=12">
+  <link rel="stylesheet" href="map.css?v=14">
   <link rel="stylesheet" href="languages.css?v=3">
 </head>
 <body>
@@ -576,17 +576,26 @@
 <script src="languages.js?v=3" defer></script>
 <dialog id="radioHelp">
   <strong>Enlazar el Web-888 en Safari</strong>
-  <p>Arrastra el enlace a la barra de favoritos de Safari y úsalo desde el <a id="receiverUrl" target="_blank" rel="noopener">Web-888</a>.</p>
+  <form id="receiverForm">
+    <label for="receiverAddress">Dirección del receptor</label>
+    <input id="receiverAddress" required placeholder="http://web888.local" autocapitalize="off" spellcheck="false">
+    <button>Guardar</button>
+    <small id="receiverNotice" role="status"></small>
+  </form>
+  <p>Arrastra uno de estos enlaces a la barra de favoritos de Safari y úsalo desde el <a id="receiverUrl" target="_blank" rel="noopener">Web-888</a>.</p>
+  <a id="deskBookmark" draggable="true">Web-888 + QRGFinder</a>
+  <p>Lado a lado en una ventana. Al sincronizarse, cierra la pestaña original del receptor para liberar su canal.</p>
   <a id="radioBookmark" draggable="true">QRGFinder SDR</a>
-  <p>El dial actualizará la búsqueda. Haz doble clic en una fila para sintonizar o pulsa «SDR enlazado» para pausar.</p>
+  <p>Conserva la sesión actual del receptor y abre el buscador por separado.</p>
+  <p>El dial actualizará la búsqueda. Haz doble clic en una fila para sintonizar o pulsa «Sincronizado Web-888» para pausar.</p>
   <form method="dialog"><button>Cerrar</button></form>
 </dialog>
 <script src="config.js"></script>
 <script>
   document.getElementById('locatorInput').defaultValue = window.qrgConfig?.locator || '';
 </script>
-<script src="web888.js?v=5"></script>
 <script src="preferences.js?v=3"></script>
+<script src="web888.js?v=7"></script>
 <script src="map.js?v=2"></script>
 <script src="catalog.js?v=11"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

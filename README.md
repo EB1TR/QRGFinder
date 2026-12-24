@@ -101,8 +101,8 @@ Con requests y dbfread instalados, ejecutar python3 -m unittest. Para comprobar 
 
 ## Web-888 en Safari
 
-Desde QRGFinder, pulsar Web-888 y arrastrar el enlace QRGFinder SDR a la barra de favoritos. El favorito contiene JavaScript y se genera para la dirección de QRGFinder que estés usando. Si cambias de puerto o servidor, vuelve a crearlo.
+Desde QRGFinder, pulsar Web-888, guardar la IP o URL del receptor en el navegador y arrastrar uno de los dos enlaces a la barra de favoritos. **Web-888 + QRGFinder** abre una ventana con el receptor a la izquierda y el buscador a la derecha. Cuando aparezca «Sincronizado Web-888», cierra la pestaña original del receptor para liberar su canal. **QRGFinder SDR** conserva la sesión original y abre el buscador por separado. El favorito contiene JavaScript y se genera para la dirección de QRGFinder que estés usando. Si cambias de puerto o servidor, vuelve a crearlo.
 
 Abre el receptor en Safari y pulsa el favorito. El enlace lee el dial cada 250 ms y actualiza la frecuencia de búsqueda cuando cambia. Conserva los demás filtros. Un doble clic en una fila envía la frecuencia al receptor con su modo y zoom actuales. Un clic simple sigue seleccionando el mapa.
 
-Pulsar SDR enlazado para pausar ambos sentidos. Si recargas el receptor vuelve a pulsar el favorito. Safari debe permitir abrir la ventana. No se instala nada en el receptor. Para probar sin hardware ejecutar node check-web888.cjs.
+Pulsar «Sincronizado Web-888» para pausar ambos sentidos. Si recargas el receptor vuelve a pulsar el favorito. Safari debe permitir abrir la ventana. No se instala nada en el receptor. Para probar sin hardware ejecutar node check-web888.cjs.
