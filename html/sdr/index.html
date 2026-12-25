@@ -15,13 +15,12 @@
   <iframe title="QRGFinder"></iframe>
   <script src="../config.js"></script>
   <script src="../preferences.js?v=3"></script>
+  <script src="../runtime.js"></script>
+  <script src="../receiver.js"></script>
   <script>
     if (window === window.top) {
       const [radio, finder] = document.querySelectorAll('iframe');
-      const receiver = new URL(preferences.read('receiver') || window.qrgConfig?.receiver || 'http://web888.local');
-      if (['http:', 'https:'].includes(receiver.protocol) && receiver.origin !== location.origin) {
-        radio.src = receiver.origin + '/';
-      }
+      radio.src = selectedReceiver() + '/';
       finder.src = '../#web888-sdr';
     }
   </script>

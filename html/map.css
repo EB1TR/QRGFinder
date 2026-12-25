@@ -333,7 +333,6 @@ h1 {
 #radioHelp { width:min(420px,90vw); color:var(--fg); background:var(--panel); border:1px solid #687296; border-radius:10px; font-size:14px; }
 #radioHelp::backdrop { background:#080916aa; }
 #radioHelp a { color:var(--src-hfcc); }
-#radioBookmark, #deskBookmark { display:inline-block; padding:8px; background:#202331; border-radius:5px; cursor:grab; }
 @media(max-width:980px) { .title-left .byline { display:none; } }
 .receiver-info {
   display:grid;

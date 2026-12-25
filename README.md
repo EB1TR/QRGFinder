@@ -48,7 +48,7 @@ Copia los ejemplos una sola vez. Si tienes acceso a ILG, completa las dos variab
     cp .env.example .env
     chmod 600 .env
 
-Para personalizar el receptor y el locator, copia `html/config.example.js` a `html/config.js`, edita la copia y activa el montaje comentado en `compose.yaml`. Estos ajustes son visibles en el navegador. El catálogo se genera al arrancar y puede tardar unos minutos.
+Para configurar el receptor en Docker, usa `WEB888_URL` como se explica más abajo. Si prefieres personalizar la configuración estática, copia `html/config.example.js` a `html/config.js`, edita la copia y activa el montaje comentado en `compose.yaml`. Estos ajustes son visibles en el navegador. El catálogo se genera al arrancar y puede tardar unos minutos.
 
 Inicia el servicio con estos comandos.
 
@@ -99,19 +99,43 @@ El buscador también consulta los valores originales de idioma y destino. Se con
 
 Con requests y dbfread instalados, ejecutar python3 -m unittest. Para comprobar el buscador con el catálogo publicado, ejecutar node check.cjs. Node no es necesario para servir la web.
 
-## Web-888 en la vista /sdr/
+## Enlazar el Web-888
 
-1. Abre QRGFinder desde la dirección que usarás habitualmente. Pulsa **Web-888** y guarda la dirección del receptor en ese navegador.
-2. En **Configurar la sincronización directa**, copia el código generado. Comprueba que apunta a tu servidor de confianza.
-3. En **Webpage** del receptor, conserva el contenido previo de **Additional HTML/Javascript** y añade el código. Pulsa Intro al final y verifica que se guardó. Si el receptor sigue sirviendo la página anterior, reinicia su servicio cuando puedas interrumpir la escucha.
-4. Abre `/sdr/` desde el mismo origen de QRGFinder. El receptor aparece a la izquierda y el buscador a la derecha. Si cambias de protocolo, dirección o puerto, vuelve a generar el código.
+La página `/` funciona de forma independiente. La vista `/sdr/` abre el receptor a la izquierda y QRGFinder a la derecha en una sola pestaña. Requiere que el navegador pueda acceder a ambos servicios y que el firmware admita JavaScript personalizado en **Webpage**.
 
-El navegador carga el puente desde QRGFinder en el contexto del receptor. Utiliza únicamente un servidor bajo tu control y una red privada de confianza. Para desactivar la integración, retira la línea añadida en Webpage.
+### 1. Indicar a QRGFinder dónde está el receptor
 
-## Alternativa con favoritos en Safari
+Añade esta variable en el bloque `environment` del servicio existente, conservando las demás variables. Sustituye la dirección de ejemplo por la del **Web-888**, incluido el puerto si lo necesita.
 
-Desde QRGFinder, pulsar Web-888, guardar la IP o URL del receptor en el navegador y arrastrar uno de los dos enlaces a la barra de favoritos. **Web-888 + QRGFinder** abre una ventana con el receptor a la izquierda y el buscador a la derecha. Cuando aparezca «Sincronizado Web-888», cierra la pestaña original del receptor para liberar su canal. **QRGFinder SDR** conserva la sesión original y abre el buscador por separado. El favorito contiene JavaScript y se genera para la dirección de QRGFinder que estés usando. Si cambias de puerto o servidor, vuelve a crearlo.
+```yaml
+services:
+  qrgfinder:
+    environment:
+      WEB888_URL: "http://192.0.2.10:8073"
+```
 
-Abre el receptor en Safari y pulsa el favorito. El enlace lee el dial cada 250 ms y actualiza la frecuencia de búsqueda cuando cambia. Conserva los demás filtros. Un doble clic en una fila envía la frecuencia al receptor con su modo y zoom actuales. Un clic simple sigue seleccionando el mapa.
+Si usas el Compose de ejemplo, basta con definir `WEB888_URL` en su fichero `.env`. Usa una URL HTTP o HTTPS sin ruta, usuario ni contraseña. La dirección será visible en el navegador. Si el receptor solo admite HTTP, abre también QRGFinder por HTTP en tu red privada para evitar el bloqueo de contenido mixto.
 
-Pulsar «Sincronizado Web-888» para pausar ambos sentidos. Si recargas el receptor vuelve a pulsar el favorito. Safari debe permitir abrir la ventana. No se instala nada en el receptor. Para probar sin hardware ejecutar node check-web888.cjs.
+    docker compose pull qrgfinder
+    docker compose up -d --no-deps qrgfinder
+
+La dirección guardada en cada navegador tiene prioridad. Para volver al valor del servidor, abre QRGFinder, pulsa **Web-888**, vacía **Dirección del receptor** y pulsa **Guardar**. Si falta la variable, se usa el receptor de `html/config.js` o, en su defecto, `http://web888.local`. Con `python3 -m http.server` se usa la configuración estática.
+
+### 2. Configurar el Web-888 una sola vez
+
+1. Abre QRGFinder en la dirección que vayas a utilizar habitualmente. Pulsa **Web-888 → Configurar la sincronización directa** y copia la línea completa, incluidas las etiquetas `<script>`. La dirección del script debe apuntar a **QRGFinder**.
+2. En la administración del receptor, abre **Webpage → Delivery & custom markup**. Busca **Additional HTML/Javascript for HTML `<head>` element**.
+3. Guarda una copia del contenido previo. Pega la línea sin borrar otras personalizaciones. Si ya hay una línea de QRGFinder, sustitúyela para evitar duplicados.
+4. Coloca el cursor al final del texto y pulsa **Intro**. Recarga la administración para verificar que se guardó. Si el receptor sigue entregando la página antigua, reinicia el servicio Web-888 desde **Control** cuando puedas interrumpir la escucha.
+
+El código carga `web888-bridge.js` desde el servidor de QRGFinder dentro del receptor. Usa únicamente un servidor bajo tu control y una red privada de confianza. Si cambias el protocolo, nombre, IP o puerto de QRGFinder, genera y sustituye la línea. Para desactivar la integración, retírala.
+
+### 3. Comprobar la sincronización
+
+Abre `/sdr/` desde esa misma dirección. Por ejemplo, si QRGFinder está en `http://192.0.2.20:8083/`, abre `http://192.0.2.20:8083/sdr/`. Comprueba que aparece **Sincronizado Web-888** con la frecuencia y el modo. Cambia el dial para verificar que se actualiza la búsqueda. Haz doble clic en una fila para sintonizar esa frecuencia. Pulsa el indicador para pausar o reanudar.
+
+- **Sin enlace**. Comprueba que el panel izquierdo carga el receptor correcto, que `/web888-bridge.js` responde en el servidor QRGFinder y que el código guardado en Webpage contiene el mismo origen que la barra de direcciones.
+- **Sin frecuencia**. Comprueba que el receptor ha iniciado la escucha y tiene un canal disponible.
+- Si funciona en un navegador y en otro no, revisa la dirección guardada en cada navegador y la configuración predeterminada en `/runtime.js`.
+
+Para probar la comunicación sin hardware, ejecuta `node check-web888.cjs`.

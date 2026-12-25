@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import server
 import sources
 import update
 from seasons import season
@@ -14,6 +15,32 @@ from vocabulary import language
 
 
 class Tests(unittest.TestCase):
+    def test_receiver_url(self):
+        with patch.dict(server.os.environ, WEB888_URL="http://radio.local:8073/"):
+            self.assertEqual(server.receiver_url(), "http://radio.local:8073")
+        with patch.dict(server.os.environ, WEB888_URL=""):
+            self.assertEqual(server.receiver_url(), "")
+        for value in ("http://user:pass@radio", "file:///tmp", "http://radio/admin", "http://radio:bad"):
+            with patch.dict(server.os.environ, WEB888_URL=value), self.assertRaises(ValueError):
+                server.receiver_url()
+
+    def test_runtime_config(self):
+        from threading import Thread
+        from http.client import HTTPConnection
+        with patch.dict(server.os.environ, WEB888_URL="http://192.0.2.10:8073", ILG_PASS="private"), \
+             server.create_server(("127.0.0.1", 0)) as http:
+            thread = Thread(target=http.handle_request)
+            thread.start()
+            client = HTTPConnection(*http.server_address, timeout=5)
+            try:
+                client.request("GET", "/runtime.js")
+                response = client.getresponse()
+                self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                self.assertEqual(response.read(), b'window.web888URL = "http://192.0.2.10:8073";')
+            finally:
+                client.close()
+                thread.join(5)
+
     def test_calendar(self):
         for day, expected in {
             "2026-03-28":"b25", "2026-03-29":"a26", "2026-10-24":"a26",

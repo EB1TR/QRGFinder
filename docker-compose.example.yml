@@ -8,5 +8,6 @@ services:
       - ./data:/app/data
       # - ./html/config.js:/app/html/config.js:ro
     environment:
+      WEB888_URL: ${WEB888_URL:-}
       ILG_USER: ${ILG_USER:-}
       ILG_PASS: ${ILG_PASS:-}

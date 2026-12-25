@@ -575,12 +575,12 @@
 </dialog>
 <script src="languages.js?v=3" defer></script>
 <dialog id="radioHelp">
-  <strong>Enlazar el Web-888 en Safari</strong>
+  <strong>Enlazar el Web-888</strong>
   <form id="receiverForm">
     <label for="receiverAddress">Dirección del receptor</label>
-    <input id="receiverAddress" required placeholder="http://web888.local" autocapitalize="off" spellcheck="false">
+    <input id="receiverAddress" placeholder="http://web888.local" autocapitalize="off" spellcheck="false">
     <button>Guardar</button>
-    <small id="receiverNotice" role="status"></small>
+    <small id="receiverNotice" role="status">Deja el campo vacío y guarda para usar el receptor predeterminado.</small>
   </form>
   <p><a href="sdr/" target="_top">Abrir Web-888 y QRGFinder lado a lado</a></p>
   <details>
@@ -588,11 +588,6 @@
     <p>En la administración del Web-888, abre Webpage y añade esta línea al campo Additional HTML/Javascript. Pulsa Intro al final del texto y vuelve a abrir la vista conjunta.</p>
     <textarea id="bridgeSnippet" aria-label="Código para Webpage" rows="5" readonly onclick="this.select()" style="width:100%;box-sizing:border-box"></textarea>
   </details>
-  <p>Como alternativa, arrastra uno de estos enlaces a la barra de favoritos de Safari y úsalo desde el <a id="receiverUrl" target="_blank" rel="noopener">Web-888</a>.</p>
-  <a id="deskBookmark" draggable="true">Web-888 + QRGFinder</a>
-  <p>Lado a lado en una ventana. Al sincronizarse, cierra la pestaña original del receptor para liberar su canal.</p>
-  <a id="radioBookmark" draggable="true">QRGFinder SDR</a>
-  <p>Conserva la sesión actual del receptor y abre el buscador por separado.</p>
   <p>El dial actualizará la búsqueda. Haz doble clic en una fila para sintonizar o pulsa «Sincronizado Web-888» para pausar.</p>
   <form method="dialog"><button>Cerrar</button></form>
 </dialog>
@@ -601,8 +596,9 @@
   document.getElementById('locatorInput').defaultValue = window.qrgConfig?.locator || '';
 </script>
 <script src="preferences.js?v=3"></script>
-<script src="web888-bridge.js"></script>
-<script src="web888.js?v=9"></script>
+<script src="runtime.js"></script>
+<script src="receiver.js"></script>
+<script src="web888.js?v=10"></script>
 <script src="map.js?v=2"></script>
 <script src="catalog.js?v=11"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
