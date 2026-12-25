@@ -53,49 +53,6 @@ function openDesk(url, receiver, startDesk, connectRadio) {
   desk.document.body.append(script);
 }
 
-function connectRadio(peer, origin, radio) {
-  window.qrgStopLink?.();
-  let active = false, previous, previousMode, ticks = 0;
-  function stop() {
-    clearInterval(timer);
-    window.removeEventListener('message', receive);
-  }
-  function report() {
-    if (peer.closed) return stop();
-    if (!active) return;
-    if (typeof radio.ext_get_freq !== "function") return;
-    const hz = radio.ext_get_freq() + Math.round((radio.kiwi?.freq_offset_kHz || 0) * 1000);
-    if (!Number.isFinite(hz) || hz <= 0) return;
-    const mode = radio.ext_get_mode?.() || '';
-    if (previous !== hz || previousMode !== mode || ++ticks >= 8) {
-      previousMode = mode;
-      peer.postMessage({type:'qrg-frequency', hz, mode}, origin);
-      previous = hz;
-      ticks = 0;
-    }
-  }
-  function receive(event) {
-    if (event.source !== peer || event.origin !== origin) return;
-    const data = event.data;
-    if (data?.type === 'qrg-follow') {
-      active = data.enabled === true;
-      previous = undefined;
-      report();
-    } else if (active && data?.type === 'qrg-tune' && Number.isFinite(data.khz)) {
-      const khz = data.khz - (radio.kiwi?.freq_offset_kHz || 0);
-      if (khz > 0 && khz <= 62000) {
-        radio.ext_tune(khz, radio.ext_get_mode(), radio.ext_zoom.CUR);
-        previous = undefined;
-      }
-    }
-  }
-  const timer = setInterval(report, 250);
-  window.addEventListener('message', receive);
-  window.qrgStopLink = stop;
-  // Si el favorito reutilizó una pestaña abierta, no habrá otro DOMContentLoaded.
-  peer.postMessage({type:'qrg-ready'}, origin);
-}
-
 const web888 = (() => {
   function receiverOrigin(value) {
     const url = new URL(value.includes('://') ? value : 'http://' + value);
@@ -109,13 +66,20 @@ const web888 = (() => {
   } catch {
     receiver = 'http://web888.local';
   }
-  const peer = location.hash === '#web888-desk' && window.parent !== window
+  const integrated = location.hash === '#web888-sdr' && window.parent !== window;
+  const peer = integrated ? window.parent.frames[0]
+    : location.hash === '#web888-desk' && window.parent !== window
     ? window.parent : location.hash === '#web888' ? window.opener : null;
-  let connected = false, enabled = false, lastHz, timeout;
+  let connected = false, enabled = false, lastHz, timeout, bridgeReady = false;
   function init() {
     const button = document.getElementById('radioLink');
     const dialog = document.getElementById('radioHelp');
     const bookmark = document.getElementById('radioBookmark');
+    const snippet = document.getElementById('bridgeSnippet');
+    if (snippet) {
+      const src = new URL('web888-bridge.js', location.href);
+      snippet.value = `<script>if(window!==top&&parent===top&&document.referrer==='${src.origin}/'){const s=document.createElement('script');s.src='${src.href}';document.head.appendChild(s)}</script>`;
+    }
     const url = location.origin + location.pathname + '#web888';
     function makeBookmark(anchor, launcher, target, helpers) {
       const args = [JSON.stringify(target), JSON.stringify(receiver), ...helpers.map(fn => fn.toString())];
@@ -146,6 +110,10 @@ const web888 = (() => {
         notice.textContent = 'Safari no pudo guardar la dirección. Comprueba el almacenamiento local.';
         return;
       }
+      if (integrated) {
+        window.parent.location.reload();
+        return;
+      }
       receiver = next;
       updateBookmark();
       notice.textContent = 'Dirección guardada. Sustituye el favorito anterior por el enlace de abajo.';
@@ -159,7 +127,15 @@ const web888 = (() => {
     }
     function watch() {
       clearTimeout(timeout);
-      timeout = setTimeout(() => status('SDR sin señal', false), 12000);
+      timeout = setTimeout(() => {
+        if (integrated && !bridgeReady) {
+          status('Web-888\nSin enlace', false);
+          button.title = 'El receptor no ha respondido. Pulsa para revisar la dirección y el código de Webpage.';
+        } else {
+          status('Web-888\nSin frecuencia', false);
+          button.title = 'No se reciben datos del dial. Comprueba que el receptor está en marcha.';
+        }
+      }, 12000);
     }
     function follow(on) {
       enabled = on;
@@ -177,8 +153,12 @@ const web888 = (() => {
     window.addEventListener('message', event => {
       if (!enabled || event.source !== peer || event.origin !== receiver) return;
       const {type, hz, mode} = event.data || {};
-      if (type === 'qrg-ready') return follow(true);
+      if (type === 'qrg-ready') {
+        bridgeReady = true;
+        return follow(true);
+      }
       if (type !== 'qrg-frequency' || !Number.isFinite(hz) || hz <= 0) return;
+      bridgeReady = true;
       watch();
       const label = typeof mode === 'string' && mode ? mode.toUpperCase() : '—';
       const freq = (hz / 1000).toFixed(3).replace(/(\.\d)0{2}$/, '$1').replace(/(\.\d{2})0$/, '$1');

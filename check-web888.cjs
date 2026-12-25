@@ -2,11 +2,12 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const rx = 'http://web888.local', app = 'http://localhost:8000';
-const code = fs.readFileSync('html/web888.js','utf8');
+const bridge = fs.readFileSync('html/web888-bridge.js','utf8');
+const code = bridge + fs.readFileSync('html/web888.js','utf8');
 let mode = 'sam';
 let fromReceiver, fromApp, tick, tuned, hz = 13570000, searches = 0;
 let saved;
-const fields = {deskBookmark:{},receiverForm:{},receiverAddress:{},receiverNotice:{},radioLink:{setAttribute(){}},radioBookmark:{},receiverUrl:{},freqInput:{}};
+const fields = {bridgeSnippet:{},deskBookmark:{},receiverForm:{},receiverAddress:{},receiverNotice:{},radioLink:{setAttribute(){}},radioBookmark:{},receiverUrl:{},freqInput:{}};
 const peer = {postMessage(data, origin) {
   assert.equal(origin, app);
   fromReceiver?.({source:radio, origin:rx, data});
@@ -16,7 +17,7 @@ const radio = {postMessage(data, origin) {
   fromApp({source:peer, origin:app, data});
 }};
 const client = vm.createContext({
-  location:{origin:app,pathname:'/',hash:'#web888'},
+  location:{origin:app,href:app+'/',pathname:'/',hash:'#web888'},
   document:{getElementById:id=>fields[id]},
   preferences:{read:()=>saved,save:(_,v)=>saved=v},
   URL,window:{opener:radio, addEventListener:(_,cb)=>fromReceiver=cb},
@@ -24,7 +25,7 @@ const client = vm.createContext({
 });
 
 const receiver = vm.createContext({
-  location:{origin:rx},URL,setInterval(cb){tick=cb},clearInterval(){},
+  document:{},location:{origin:rx},URL,setInterval(cb){tick=cb},clearInterval(){},
   window:{open(){return peer},removeEventListener(){},addEventListener:(_,cb)=>fromApp=cb,
     ext_get_freq:()=>hz,ext_get_mode:()=>mode,ext_zoom:{CUR:4},
     ext_tune(...args){tuned=args}}
@@ -98,3 +99,49 @@ assert.deepEqual(tuned,[13570,'sam',4]);
 vm.runInContext(dual,receiver);
 assert.equal(frames.length,2);
 console.log('Ventana conjunta simulada OK');
+
+// Simular los dos paneles de /sdr/ sin abrir una sesión del receptor real.
+const loader = fields.bridgeSnippet.value.slice(8, -9);
+const parent = {frames:[]};
+let src, sendToFinder, sendToRadio, sample, dial, expire;
+const receiverWindow = {
+  top:parent, parent, ext_get_freq:()=>7100500, ext_get_mode:()=>'lsb',
+  ext_zoom:{CUR:4}, ext_tune:(...args)=>dial=args,
+  addEventListener:(_,fn)=>sendToRadio=fn,
+  postMessage(data, origin) {
+    assert.equal(origin, rx);
+    sendToRadio?.({source:finderWindow,origin:app,data});
+  }
+};
+const finderWindow = {
+  top:parent, parent, addEventListener:(_,fn)=>sendToFinder=fn,
+  postMessage(data, origin) {
+    assert.equal(origin, app);
+    sendToFinder?.({source:receiverWindow,origin:rx,data});
+  }
+};
+parent.frames.push(receiverWindow,finderWindow);
+const doc = {referrer:app+'/',createElement:()=>({}),head:{appendChild:s=>src=s.src}};
+vm.runInNewContext(loader,{window:parent,top:parent,parent,document:doc});
+assert.equal(src,undefined);
+vm.runInNewContext(loader,{window:receiverWindow,top:parent,parent,document:doc});
+assert.equal(src,app+'/web888-bridge.js');
+doc.currentScript = {src};
+const radioContext = {URL,document:doc,window:receiverWindow,location:{origin:rx},
+  setInterval(fn){sample=fn},clearInterval(){}};
+vm.runInNewContext(bridge,{...radioContext,document:{...doc,referrer:'http://example.org/'}});
+assert.equal(sample,undefined);
+vm.runInNewContext(code+';web888.init()',{
+  URL,window:finderWindow,location:{origin:app,pathname:'/',href:app+'/',hash:'#web888-sdr'},
+  preferences:{read:()=>rx},document:{getElementById:id=>fields[id]},
+  searchCatalog(){},setTimeout(fn){expire=fn},clearTimeout(){}
+});
+expire();
+assert.equal(fields.radioLink.textContent,'Web-888\nSin enlace');
+vm.runInNewContext(bridge,radioContext);
+assert.equal(fields.radioLink.textContent,'Sincronizado Web-888\n7100.5 kHz · LSB');
+sendToRadio({source:finderWindow,origin:'http://example.org',data:{type:'qrg-tune',khz:8000}});
+assert.equal(dial,undefined);
+sendToRadio({source:finderWindow,origin:app,data:{type:'qrg-tune',khz:6055}});
+assert.deepEqual(dial,[6055,'lsb',4]);
+console.log('Vista /sdr/ simulada OK');

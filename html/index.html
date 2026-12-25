@@ -582,7 +582,13 @@
     <button>Guardar</button>
     <small id="receiverNotice" role="status"></small>
   </form>
-  <p>Arrastra uno de estos enlaces a la barra de favoritos de Safari y úsalo desde el <a id="receiverUrl" target="_blank" rel="noopener">Web-888</a>.</p>
+  <p><a href="sdr/" target="_top">Abrir Web-888 y QRGFinder lado a lado</a></p>
+  <details>
+    <summary>Configurar la sincronización directa</summary>
+    <p>En la administración del Web-888, abre Webpage y añade esta línea al campo Additional HTML/Javascript. Pulsa Intro al final del texto y vuelve a abrir la vista conjunta.</p>
+    <textarea id="bridgeSnippet" aria-label="Código para Webpage" rows="5" readonly onclick="this.select()" style="width:100%;box-sizing:border-box"></textarea>
+  </details>
+  <p>Como alternativa, arrastra uno de estos enlaces a la barra de favoritos de Safari y úsalo desde el <a id="receiverUrl" target="_blank" rel="noopener">Web-888</a>.</p>
   <a id="deskBookmark" draggable="true">Web-888 + QRGFinder</a>
   <p>Lado a lado en una ventana. Al sincronizarse, cierra la pestaña original del receptor para liberar su canal.</p>
   <a id="radioBookmark" draggable="true">QRGFinder SDR</a>
@@ -595,7 +601,8 @@
   document.getElementById('locatorInput').defaultValue = window.qrgConfig?.locator || '';
 </script>
 <script src="preferences.js?v=3"></script>
-<script src="web888.js?v=7"></script>
+<script src="web888-bridge.js"></script>
+<script src="web888.js?v=9"></script>
 <script src="map.js?v=2"></script>
 <script src="catalog.js?v=11"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

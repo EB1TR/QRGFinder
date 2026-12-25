@@ -99,7 +99,16 @@ El buscador también consulta los valores originales de idioma y destino. Se con
 
 Con requests y dbfread instalados, ejecutar python3 -m unittest. Para comprobar el buscador con el catálogo publicado, ejecutar node check.cjs. Node no es necesario para servir la web.
 
-## Web-888 en Safari
+## Web-888 en la vista /sdr/
+
+1. Abre QRGFinder desde la dirección que usarás habitualmente. Pulsa **Web-888** y guarda la dirección del receptor en ese navegador.
+2. En **Configurar la sincronización directa**, copia el código generado. Comprueba que apunta a tu servidor de confianza.
+3. En **Webpage** del receptor, conserva el contenido previo de **Additional HTML/Javascript** y añade el código. Pulsa Intro al final y verifica que se guardó. Si el receptor sigue sirviendo la página anterior, reinicia su servicio cuando puedas interrumpir la escucha.
+4. Abre `/sdr/` desde el mismo origen de QRGFinder. El receptor aparece a la izquierda y el buscador a la derecha. Si cambias de protocolo, dirección o puerto, vuelve a generar el código.
+
+El navegador carga el puente desde QRGFinder en el contexto del receptor. Utiliza únicamente un servidor bajo tu control y una red privada de confianza. Para desactivar la integración, retira la línea añadida en Webpage.
+
+## Alternativa con favoritos en Safari
 
 Desde QRGFinder, pulsar Web-888, guardar la IP o URL del receptor en el navegador y arrastrar uno de los dos enlaces a la barra de favoritos. **Web-888 + QRGFinder** abre una ventana con el receptor a la izquierda y el buscador a la derecha. Cuando aparezca «Sincronizado Web-888», cierra la pestaña original del receptor para liberar su canal. **QRGFinder SDR** conserva la sesión original y abre el buscador por separado. El favorito contiene JavaScript y se genera para la dirección de QRGFinder que estés usando. Si cambias de puerto o servidor, vuelve a crearlo.
 
