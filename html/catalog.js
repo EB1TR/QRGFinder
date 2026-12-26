@@ -52,13 +52,12 @@ function createSearch(rows) {
       if (code && code !== '—') languageCodes.add(code);
     }
   }
-  // Índice ordenado independiente del orden original de resultados.
-  const index = rows.map((r, i) => i).sort((a,b) => rows[a].freq - rows[b].freq);
+  const index = rows.slice().sort((a,b) => a.freq - b.freq);
   function bound(value, upper) {
     let lo = 0, hi = index.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      const freq = rows[index[mid]].freq;
+      const freq = index[mid].freq;
       if (freq < value || (upper && freq === value)) lo = mid + 1;
       else hi = mid;
     }
@@ -117,8 +116,7 @@ function createSearch(rows) {
       .filter(t => /^\d{3,4}$/.test(t) && +t < 2400 && +t % 100 < 60).map(Number);
     if (times.length) tests.push(({start,stop}) => start && stop && times.some(t =>
       +start <= +stop ? t >= +start && t < +stop : t >= +start || t < +stop));
-    const candidates = right - left < rows.length / 4
-      ? index.slice(left, right).sort((a,b) => a-b).map(i => rows[i]) : rows;
+    const candidates = left === 0 && right === index.length ? index : index.slice(left, right);
     return candidates.filter(row => tests.every(test => test(row)));
   }
   return search;
@@ -197,5 +195,6 @@ function orderByTime(rows, now, phase) {
     else if (phase && phase(row) !== 'after') before.push(row);
     else after.push(row);
   }
-  return before.concat(live, after);
+  // El orden temporal solo desempata emisiones en la misma frecuencia.
+  return before.concat(live, after).sort((a,b) => a.freq - b.freq);
 }

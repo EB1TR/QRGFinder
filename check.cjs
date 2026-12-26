@@ -67,6 +67,18 @@ assert.equal(intervalPhase(midnight,1440,1440)({...next,days:'1234567'}), 'both'
 const ended = {...saturday,stop:'2359'};
 assert.deepEqual(orderByTime([saturday,next,ended],midnight,phase),[ended,saturday,next]);
 assert.deepEqual(orderByTime([next,ended,saturday],midnight),[saturday,next,ended]);
+const mixed = createSearch([
+  {...ended, source:'ilg', freq:12000},
+  {...next, source:'ilg', freq:6000},
+  {...saturday, source:'hfcc', freq:5000},
+  {...saturday, source:'aoki', freq:6000},
+  {...ended, source:'aoki', freq:6000},
+  {...next, source:'aoki', freq:891}
+]);
+const enabled = mixed({source:'ilg,aoki'});
+assert.deepEqual(enabled.map(r => r.freq), [891,6000,6000,6000,12000]);
+assert.deepEqual(orderByTime(enabled,midnight,phase).map(r => r.freq), [891,6000,6000,6000,12000]);
+assert.deepEqual(orderByTime(enabled,midnight,phase).slice(1,4).map(r => r.stop), [ended.stop,saturday.stop,next.stop]);
 const dataRows = rows.filter(r => displayLanguage(r) === 'data');
 assert.equal(displayLanguage({signal:'DATA:MORSE'}), 'data');
 assert.equal(displayLanguage({lang:'spa'}), 'spa');
