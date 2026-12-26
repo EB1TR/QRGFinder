@@ -64,10 +64,11 @@ const radioContext = {URL,document:doc,window:receiverWindow,location:{origin:rx
   setInterval(fn){sample=fn},clearInterval(){}};
 vm.runInNewContext(bridge,{...radioContext,document:{...doc,referrer:'http://example.org/'}});
 assert.equal(sample,undefined);
+const searches = [];
 const finder = vm.createContext({
   URL,window:finderWindow,location:{origin:app,pathname:'/',href:app+'/',hash:'#web888-sdr'},
   preferences:{read:()=>null},document:{getElementById:id=>fields[id]},
-  searchCatalog(){assert.fail("El dial no debe buscar");},setTimeout(fn){expire=fn},clearTimeout(){}
+  searchCatalog(){searches.push(fields.freqInput.value);},setTimeout(fn){expire=fn},clearTimeout(){}
 });
 vm.runInContext(code+';web888.init()',finder);
 expire();
@@ -87,6 +88,14 @@ assert.equal(fields.freqInput.value,'>5900, <7200');
 fields.resultsBody.rows=[row(6055000),row(7100500)];
 vm.runInContext('web888.highlightRows()',finder);
 assert.deepEqual(highlights(),[true,false]);
+assert.deepEqual(searches,[]);
+receiverWindow.ext_get_freq=()=>7100500;
+sample();
+assert.deepEqual(searches,['7100.5']);
+assert.deepEqual(highlights(),[false,true]);
+receiverWindow.ext_get_mode=()=>'am';
+for (let i=0;i<10;i++) sample();
+assert.deepEqual(searches,['7100.5']);
 fields.radioLink.onclick();
 assert.deepEqual(highlights(),[false,false]);
 receiverWindow.ext_get_freq=()=>7100500;
@@ -98,4 +107,5 @@ assert.equal(fields.radioLink.textContent,'Sincronizado Web-888\n7100.5 kHz · U
 assert.deepEqual(highlights(),[false,true]);
 expire();
 assert.deepEqual(highlights(),[false,false]);
+assert.deepEqual(searches,['7100.5']);
 console.log('Vista /sdr/ simulada OK');

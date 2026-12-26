@@ -3,6 +3,7 @@ const web888 = (() => {
   const integrated = location.hash === '#web888-sdr' && window.parent !== window;
   const peer = integrated ? window.parent.frames[0] : null;
   let connected = false, enabled = false, lastHz, timeout, bridgeReady = false;
+  let requestedHz;
   function highlightRows() {
     for (const row of document.getElementById('resultsBody').rows) {
       row.classList.toggle('tuned', connected && Number(row.dataset.hz) === lastHz);
@@ -45,7 +46,7 @@ const web888 = (() => {
     function status(text, linked) {
       connected = linked;
       if (!linked && lastHz !== undefined) {
-        lastHz = undefined;
+        requestedHz = lastHz = undefined;
         highlightRows();
       }
       if (!linked) button.title = 'Enlazar o reanudar el Web-888';
@@ -90,14 +91,24 @@ const web888 = (() => {
       const freq = (hz / 1000).toFixed(3).replace(/(\.\d)0{2}$/, '$1').replace(/(\.\d{2})0$/, '$1');
       status(`Sincronizado Web-888\n${freq} kHz · ${label}`, true);
       button.title = 'Pausar el enlace con Web-888';
-      if (lastHz === Math.round(hz)) return;
-      lastHz = Math.round(hz);
+      const currentHz = Math.round(hz);
+      if (lastHz === currentHz) return;
+      // El primer informe y la confirmación de una fila solo actualizan el resaltado.
+      const dialChanged = lastHz !== undefined && currentHz !== requestedHz;
+      requestedHz = undefined;
+      lastHz = currentHz;
       highlightRows();
+      if (dialChanged) {
+        document.getElementById('freqInput').value = String(currentHz / 1000);
+        searchCatalog();
+      }
     });
     follow(true);
   }
   function tune(khz) {
-    if (connected && peer && !peer.closed) peer.postMessage({type:'qrg-tune', khz}, receiver);
+    if (!connected || !peer || peer.closed || !Number.isFinite(khz)) return;
+    requestedHz = Math.round(khz * 1000);
+    peer.postMessage({type:'qrg-tune', khz}, receiver);
   }
   return {init, tune, highlightRows};
 })();

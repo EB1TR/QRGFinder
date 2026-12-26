@@ -132,7 +132,7 @@ El código carga `web888-bridge.js` desde el servidor de QRGFinder dentro del re
 
 ### 3. Comprobar la sincronización
 
-Abre `/sdr/` desde esa misma dirección. Por ejemplo, si QRGFinder está en `http://192.0.2.20:8083/`, abre `http://192.0.2.20:8083/sdr/`. Comprueba que aparece **Sincronizado Web-888** con la frecuencia y el modo. Al mover el dial se resaltan en verde las filas visibles de la frecuencia sintonizada, con precisión de 1 Hz. Se mantienen los filtros y la página actual. La tolerancia solo afecta a las búsquedas manuales. Haz doble clic en una fila para sintonizar esa frecuencia. Pulsa el indicador para pausar o reanudar.
+Abre `/sdr/` desde esa misma dirección. Por ejemplo, si QRGFinder está en `http://192.0.2.20:8083/`, abre `http://192.0.2.20:8083/sdr/`. Comprueba que aparece **Sincronizado Web-888** con la frecuencia y el modo. Al mover el dial del Web-888, QRGFinder busca la nueva frecuencia con la tolerancia y los demás filtros actuales. Al hacer doble clic en una fila se sintoniza esa frecuencia conservando la búsqueda y la página. Al conectar o reanudar también se conserva la búsqueda. En todos los casos se resaltan en verde las filas que coinciden con la sintonía con precisión de 1 Hz. Pulsa el indicador para pausar o reanudar.
 
 - **Sin enlace**. Comprueba que el panel izquierdo carga el receptor correcto, que `/web888-bridge.js` responde en el servidor QRGFinder y que el código guardado en Webpage contiene el mismo origen que la barra de direcciones.
 - **Sin frecuencia**. Comprueba que el receptor ha iniciado la escucha y tiene un canal disponible.
