@@ -28,6 +28,7 @@ jobs:
           docker compose -f docker-compose.example.yml config -q
           node check.cjs --sample
           node check-web888.cjs
+          node check-refresh.cjs
       - name: Construir para AMD64
         run: |
           docker build --provenance=false --platform linux/amd64 \

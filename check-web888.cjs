@@ -6,6 +6,12 @@ const bridge = fs.readFileSync('html/web888-bridge.js','utf8');
 const code = fs.readFileSync('html/receiver.js','utf8') + fs.readFileSync('html/web888.js','utf8');
 const fields = {bridgeSnippet:{},receiverForm:{},receiverAddress:{},receiverNotice:{},
   radioLink:{setAttribute(){}},freqInput:{}};
+function row(hz) {
+  return {dataset:{hz:String(hz)},classList:{toggle(name,on){assert.equal(name,'tuned');this.on=on;}}};
+}
+fields.freqInput.value = '>5900, <7200';
+fields.resultsBody = {rows:[row(7100500),row(7100500),row(7100501),row(6055000)]};
+const highlights = () => fields.resultsBody.rows.map(r=>r.classList.on);
 let saved;
 const standalone = vm.createContext({
   URL,window:{web888URL:rx,qrgConfig:{receiver:'http://web888.local'}},
@@ -61,21 +67,35 @@ assert.equal(sample,undefined);
 const finder = vm.createContext({
   URL,window:finderWindow,location:{origin:app,pathname:'/',href:app+'/',hash:'#web888-sdr'},
   preferences:{read:()=>null},document:{getElementById:id=>fields[id]},
-  searchCatalog(){},setTimeout(fn){expire=fn},clearTimeout(){}
+  searchCatalog(){assert.fail("El dial no debe buscar");},setTimeout(fn){expire=fn},clearTimeout(){}
 });
 vm.runInContext(code+';web888.init()',finder);
 expire();
 assert.equal(fields.radioLink.textContent,'Web-888\nSin enlace');
 vm.runInNewContext(bridge,radioContext);
 assert.equal(fields.radioLink.textContent,'Sincronizado Web-888\n7100.5 kHz · LSB');
+assert.deepEqual(highlights(),[true,true,false,false]);
+assert.equal(fields.freqInput.value,'>5900, <7200');
 sendToRadio({source:finderWindow,origin:'http://example.org',data:{type:'qrg-tune',khz:8000}});
 assert.equal(dial,undefined);
 vm.runInContext('web888.tune(6055)',finder);
 assert.deepEqual(dial,[6055,'lsb',4]);
+receiverWindow.ext_get_freq=()=>6055000;
+sample();
+assert.deepEqual(highlights(),[false,false,false,true]);
+assert.equal(fields.freqInput.value,'>5900, <7200');
+fields.resultsBody.rows=[row(6055000),row(7100500)];
+vm.runInContext('web888.highlightRows()',finder);
+assert.deepEqual(highlights(),[true,false]);
 fields.radioLink.onclick();
+assert.deepEqual(highlights(),[false,false]);
+receiverWindow.ext_get_freq=()=>7100500;
 vm.runInContext('web888.tune(7100)',finder);
 assert.deepEqual(dial,[6055,'lsb',4]);
 receiverWindow.ext_get_mode=()=>'usb';
 fields.radioLink.onclick();
 assert.equal(fields.radioLink.textContent,'Sincronizado Web-888\n7100.5 kHz · USB');
+assert.deepEqual(highlights(),[false,true]);
+expire();
+assert.deepEqual(highlights(),[false,false]);
 console.log('Vista /sdr/ simulada OK');

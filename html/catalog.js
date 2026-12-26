@@ -46,10 +46,10 @@ function displayLanguage(row) {
 }
 
 function createSearch(rows) {
-  const counts = new Map();
+  const languageCodes = new Set();
   for (const row of rows) {
     for (const code of displayLanguage(row).split(',')) {
-      if (code && code !== '—') counts.set(code, (counts.get(code) || 0) + 1);
+      if (code && code !== '—') languageCodes.add(code);
     }
   }
   // Índice ordenado independiente del orden original de resultados.
@@ -101,7 +101,7 @@ function createSearch(rows) {
         if (t && t !== '!') (t.startsWith('!') ? no : yes).push(t.replace(/^!/, '').trim());
       }
       if (key === 'lang') {
-        const match = term => counts.has(term)
+        const match = term => languageCodes.has(term)
           ? row => displayLanguage(row).split(',').includes(term)
           : row => [row.lang, row.lang_raw].join(' ').toLowerCase().includes(term);
         const include = yes.map(match), exclude = no.map(match);
@@ -121,15 +121,33 @@ function createSearch(rows) {
       ? index.slice(left, right).sort((a,b) => a-b).map(i => rows[i]) : rows;
     return candidates.filter(row => tests.every(test => test(row)));
   }
-  search.languages = counts;
   return search;
 }
 
-async function loadCatalog() {
-  const response = await fetch('data/catalogo.json.gz', {cache:'no-cache'});
+function catalogVersion(response) {
+  const modified = response.headers.get('Last-Modified');
+  return response.headers.get('ETag') || (modified && modified + '/' + response.headers.get('Content-Length'));
+}
+
+async function loadCatalog(previous) {
+  const url = 'data/catalogo.json.gz';
+  if (previous?.version) {
+    const head = await fetch(url, {method:'HEAD', cache:'no-store'});
+    if (head.ok && catalogVersion(head) === previous.version) return previous;
+    if (!head.ok && ![405,501].includes(head.status)) throw new Error('Catálogo no disponible');
+  }
+  const response = await fetch(url, {cache:'no-store'});
   if (!response.ok) throw new Error('Catálogo no disponible. Reintenta la búsqueda.');
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const rows = await new Response(stream).json();
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Catálogo vacío');
+  const search = createSearch(rows);
+  search.version = catalogVersion(response);
+  search.showVersions = () => showVersions(rows);
+  return search;
+}
+
+function showVersions(rows) {
   const info = document.getElementById('versionInfo');
   const versions = new Map();
   for (const row of rows) {
@@ -162,7 +180,6 @@ async function loadCatalog() {
     info.append(line);
   }
   info.append(total);
-  return createSearch(rows);
 }
 
 // Solo para emisiones fuera de antena que coinciden con la ventana de escucha.

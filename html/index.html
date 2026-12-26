@@ -347,8 +347,8 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="map.css?v=14">
-  <link rel="stylesheet" href="languages.css?v=3">
+  <link rel="stylesheet" href="map.css?v=15">
+  <link rel="stylesheet" href="languages.css?v=4">
 </head>
 <body>
 
@@ -388,8 +388,8 @@
       </div>
 
       <div class="field">
-        <label for="langInput">Idioma <span aria-hidden="true">▾</span></label>
-        <input id="langInput" aria-haspopup="dialog" type="text" placeholder="spa, !data">
+        <label for="langInput">Idioma</label>
+        <input id="langInput" type="text" placeholder="spa, !data">
       </div>
 
       <div class="field">
@@ -558,22 +558,7 @@
   <dl id="detailCodes"></dl>
   <small id="detailOriginal"></small>
 </dialog>
-<dialog id="languagePicker" aria-labelledby="languageHeading">
-  <header><strong id="languageHeading">Idiomas y datos</strong>
-    <button id="closeLanguages" aria-label="Cerrar sin aplicar">×</button>
-  </header>
-  <label for="languageDraft">Filtro de idioma · usa ! para excluir</label>
-  <input id="languageDraft" type="text" placeholder="eng,spa,ara,!data">
-  <input id="languageFind" type="search" aria-label="Buscar idioma" placeholder="Buscar por código o nombre…" autofocus>
-  <div class="langLine langHead"><span>Código</span><span>Idioma</span><span>Emisiones</span><span>Incluir</span><span>Excluir</span></div>
-  <div id="languageList"></div>
-  <footer>
-    <button id="resetLanguages">Limpiar</button>
-    <button id="cancelLanguages">Cancelar</button>
-    <button id="applyLanguages">Aplicar</button>
-  </footer>
-</dialog>
-<script src="languages.js?v=3" defer></script>
+<script src="languages.js?v=4" defer></script>
 <dialog id="radioHelp">
   <strong>Enlazar el Web-888</strong>
   <form id="receiverForm">
@@ -588,7 +573,7 @@
     <p>En la administración del Web-888, abre Webpage y añade esta línea al campo Additional HTML/Javascript. Pulsa Intro al final del texto y vuelve a abrir la vista conjunta.</p>
     <textarea id="bridgeSnippet" aria-label="Código para Webpage" rows="5" readonly onclick="this.select()" style="width:100%;box-sizing:border-box"></textarea>
   </details>
-  <p>El dial actualizará la búsqueda. Haz doble clic en una fila para sintonizar o pulsa «Sincronizado Web-888» para pausar.</p>
+  <p>El dial resalta en verde las filas de la frecuencia sintonizada sin cambiar tu búsqueda. Haz doble clic en una fila para sintonizar o pulsa «Sincronizado Web-888» para pausar.</p>
   <form method="dialog"><button>Cerrar</button></form>
 </dialog>
 <script src="config.js"></script>
@@ -598,9 +583,9 @@
 <script src="preferences.js?v=3"></script>
 <script src="runtime.js"></script>
 <script src="receiver.js"></script>
-<script src="web888.js?v=10"></script>
+<script src="web888.js?v=11"></script>
 <script src="map.js?v=2"></script>
-<script src="catalog.js?v=11"></script>
+<script src="catalog.js?v=13"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   const clockOptions = {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'};
@@ -615,6 +600,42 @@
   tick();
 
   let catalog, requestId = 0, LAST_DATA = [];
+  let appliedQuery = null, appliedView = null, checkingCatalog = false;
+
+  function currentCatalog() {
+    return catalog ??= loadCatalog().then(search => {
+      search.showVersions();
+      return search;
+    }).catch(error => {
+      catalog = null;
+      document.getElementById('versionInfo').textContent = error.message;
+      throw error;
+    });
+  }
+
+  async function checkCatalog() {
+    if (document.hidden || checkingCatalog) return;
+    checkingCatalog = true;
+    try {
+      const pending = catalog;
+      const previous = await pending;
+      const next = await loadCatalog(previous);
+      if (next === previous || pending !== catalog) return;
+      // Usar la consulta vigente al terminar la descarga, incluso si se editó o limpió.
+      const results = appliedQuery ? next(appliedQuery) : null;
+      next.showVersions();
+      catalog = Promise.resolve(next);
+      if (results) {
+        LAST_DATA = results;
+        applyTimeAndDistanceFilter(true);
+        document.getElementById('apiStatus').textContent = 'Catálogo actualizado';
+      }
+    } catch (error) {
+      console.warn('Se reintentará la actualización del catálogo', error);
+    } finally {
+      checkingCatalog = false;
+    }
+  }
   let map = null;
   let markersLayer = null;
 
@@ -872,7 +893,8 @@
     for (const r of rows) {
       const tr = document.createElement('tr');
 
-      const freqVal   = (typeof r.freq === 'number' ? r.freq : r.freq);
+      const freqVal = r.freq;
+      tr.dataset.hz = Math.round(freqVal * 1000);
       const station   = r.station ?? '';
       const sourceRaw = r.source ?? '';
 
@@ -1036,6 +1058,7 @@
       tbody.appendChild(tr);
     }
 
+    web888.highlightRows();
     updateColumnVisibility();
     showMapSelection(rows);
   }
@@ -1056,20 +1079,23 @@
     beforeMinutes.disabled = afterMinutes.disabled = disabled;
   }
 
-  function applyTimeAndDistanceFilter() {
-    const mode = document.getElementById('matchMode').value;
-    if (!beforeMinutes.checkValidity() || !afterMinutes.checkValidity()) return;
+  function applyTimeAndDistanceFilter(restore = false) {
+    if (restore !== true || !appliedView) {
+      if (!beforeMinutes.checkValidity() || !afterMinutes.checkValidity()) return;
+      appliedView = {
+        mode:document.getElementById('matchMode').value,
+        before:beforeMinutes.disabled ? 0 : beforeMinutes.valueAsNumber,
+        after:afterMinutes.disabled ? 0 : afterMinutes.valueAsNumber,
+        hasExplicitTime:!!document.getElementById('timeInput').value.trim(),
+        distFilters:parseDistanceFilters(document.getElementById('distanceInput').value.trim()),
+        locator:getUserLatLngFromLocator()
+      };
+    }
+    const {mode, before, after, hasExplicitTime, distFilters, locator} = appliedView;
     const now = new Date();
-    const matches = beforeMinutes.disabled ? timeWindow(now) :
-      timeWindow(now, afterMinutes.valueAsNumber, beforeMinutes.valueAsNumber);
-    const timeStr        = document.getElementById('timeInput').value.trim();
-    const distanceStr    = document.getElementById('distanceInput').value.trim();
-    const distFilters    = parseDistanceFilters(distanceStr);
-
-    const baseRows = LAST_DATA || [];
-    userLatLng = getUserLatLngFromLocator();
-
-    const hasExplicitTime = (timeStr !== '');
+    const matches = timeWindow(now, after, before);
+    const baseRows = LAST_DATA;
+    userLatLng = locator;
 
     let rows = baseRows.filter(entry => {
       if (!hasExplicitTime && mode !== 'all' && !matches(entry)) {
@@ -1089,12 +1115,19 @@
     });
 
     const interval = !hasExplicitTime && mode === 'window'
-      ? {now, phase: intervalPhase(now, beforeMinutes.valueAsNumber, afterMinutes.valueAsNumber)}
+      ? {now, phase: intervalPhase(now, before, after)}
       : null;
     if (!hasExplicitTime && mode !== 'now') {
       rows = orderByTime(rows, now, interval?.phase);
     }
-    renderResults(rows, { interval, highlightOffAir: !hasExplicitTime && mode === 'all' });
+    const lastPage = Math.floor(Math.max(0, rows.length - 1) / pageSize) * pageSize;
+    const offset = restore === true ? Math.min(pageOffset, lastPage) : 0;
+    if (restore === true && selectedEmission) {
+      const keys = ['source','freq','station','start','stop','days','lang','location','itu','target'];
+      selectedEmission = rows.slice(offset, offset + pageSize).find(row =>
+        keys.every(key => row[key] === selectedEmission[key])) || null;
+    }
+    renderResults(rows, { interval, highlightOffAir: !hasExplicitTime && mode === 'all' }, offset);
   }
 
   async function searchCatalog() {
@@ -1128,6 +1161,7 @@
     if (srcHfcc) sources.push('hfcc');
 
     if (sources.length === 0) {
+      appliedQuery = null;
       apiStatusEl.textContent = 'Selecciona alguna fuente.';
       apiStatusEl.style.color = '#ff5555';
       LAST_DATA = [];
@@ -1156,9 +1190,10 @@
 
     try {
       const t0 = performance.now();
-      const search = await (catalog ??= loadCatalog());
+      appliedQuery = Object.fromEntries(params);
+      const search = await currentCatalog();
       if (id !== requestId) return;
-      const data = search(Object.fromEntries(params));
+      const data = search(appliedQuery);
       selectedEmission = null;
       LAST_DATA = data;
       const ms = Math.round(performance.now() - t0);
@@ -1180,6 +1215,7 @@
 
   function clearFilters() {
     ++requestId;
+    appliedQuery = null;
     [
       'freqInput','freqTolInput','stationInput','langInput',
       'powerInput','ituInput','targetInput','daysInput',
@@ -1210,12 +1246,9 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     preferences.init();
-    catalog = loadCatalog().catch(error => {
-      catalog = null;
-      document.getElementById('versionInfo').textContent = error.message;
-      throw error;
-    });
-    catalog.catch(() => {});
+    currentCatalog().catch(() => {});
+    setInterval(checkCatalog, 60000);
+    document.addEventListener('visibilitychange', checkCatalog);
     if (window.L) setupMap();
     else document.getElementById('map').textContent = 'Mapa no disponible. Comprueba la conexión a Internet.';
     const viewport = document.getElementById('tableViewport');
@@ -1272,7 +1305,7 @@
     });
 
     const distEl = document.getElementById('distanceInput');
-    distEl.addEventListener('change', applyTimeAndDistanceFilter);
+    distEl.addEventListener('change', () => applyTimeAndDistanceFilter());
     distEl.addEventListener('keyup', (e) => {
       if (e.key === 'Enter') applyTimeAndDistanceFilter();
     });
@@ -1299,7 +1332,7 @@
       if (minute === lastMinute || document.hidden) return;
       lastMinute = minute;
       if (mode.value !== 'all' && !timeEl.value.trim() && LAST_DATA.length && pageOffset === 0)
-        applyTimeAndDistanceFilter();
+        applyTimeAndDistanceFilter(true);
     }, 5000);
     mode.addEventListener('change', () => {
       timeEl.value = '';

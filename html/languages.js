@@ -1,14 +1,10 @@
 (() => {
   const get = id => document.getElementById(id);
-  const dialog = get('languagePicker'), input = get('langInput');
-  const draft = get('languageDraft'), find = get('languageFind'), list = get('languageList');
   const labels = {data:'Datos',und:'Sin identificar',mul:'Varios idiomas',cmn:'Chino mandarín',
     zho:'Chino', yue:'Cantonés', arb:'Árabe estándar', ara:'Árabe'};
   const names = new Intl.DisplayNames('es', {type:'language', fallback:'none'});
-  const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const tokens = () => draft.value.split(',').map(t => t.trim()).filter(Boolean);
-  let entries, fallback = {};
-  const ready = fetch('language-names.json').then(r=>r.json()).then(data => { fallback = data; }).catch(()=>{});
+  let fallback = {};
+  fetch('language-names.json').then(r=>r.json()).then(data => { fallback = data; }).catch(()=>{});
   function languageName(code) {
     if (code === '—') return 'Señal sin idioma';
     const raw = labels[code] || names.of(code) || fallback[code] || code;
@@ -132,88 +128,4 @@
     };
     cell.ondblclick = cell.onkeydown = event => event.stopPropagation();
   };
-  function refresh() {
-    const chosen = new Set(tokens().map(t => t.toLowerCase()));
-    const query = fold(find.value.trim());
-    let visible = 0;
-    for (const {line, key, buttons} of entries) {
-      line.hidden = !key.includes(query);
-      if (!line.hidden) visible++;
-      for (const button of buttons) button.setAttribute('aria-pressed',String(chosen.has(button.value)));
-    }
-    get('languageEmpty').hidden = visible !== 0;
-  }
-  function toggle(code, value) {
-    const terms = tokens();
-    const next = terms.filter(t => t.toLowerCase().replace(/^!/, '') !== code);
-    if (!terms.some(t => t.toLowerCase() === value)) next.push(value);
-    draft.value = next.join(',');
-    refresh();
-  }
-  function build(counts) {
-    list.replaceChildren();
-    entries = [];
-    for (const [code,count] of counts) {
-      const name = languageName(code);
-      const line = document.createElement('div');
-      line.className = 'langLine';
-      for (const text of [code,name,count.toLocaleString('es-ES',{useGrouping:'always'})]) {
-        const field = document.createElement('span');
-        field.textContent = text;
-        line.append(field);
-      }
-      const buttons = [];
-      for (const exclude of [false,true]) {
-        const button = document.createElement('button');
-        button.value = (exclude ? '!' : '') + code;
-        button.textContent = exclude ? '−' : '+';
-        button.setAttribute('aria-label',(exclude ? 'Excluir ' : 'Incluir ') + name);
-        button.onclick = () => toggle(code,button.value);
-        buttons.push(button);
-        line.append(button);
-      }
-      entries.push({line,buttons,name,key:fold(code+' '+name+' '+(fallback[code] || '')),code});
-    }
-    entries.sort((a,b) => Number(b.code==='data') - Number(a.code==='data') || a.name.localeCompare(b.name,'es'));
-    for (const entry of entries) list.append(entry.line);
-    const empty = document.createElement('p');
-    empty.id = 'languageEmpty';
-    empty.textContent = 'Sin coincidencias';
-    list.append(empty);
-  }
-  async function open() {
-    if (dialog.open) return;
-    draft.value = input.value;
-    find.value = '';
-    dialog.showModal();
-    find.focus();
-    if (!entries) {
-      list.textContent = 'Cargando idiomas…';
-      try {
-        const search = await (catalog ??= loadCatalog());
-        await ready;
-        build(search.languages);
-      } catch {
-        list.textContent = 'No se pudo cargar el catálogo de idiomas.';
-        return;
-      }
-    }
-    refresh();
-    list.scrollTop = 0;
-  }
-  function apply() {
-    input.value = tokens().join(',');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-    dialog.close();
-    searchCatalog();
-  }
-  input.addEventListener('click',open);
-  input.addEventListener('keydown',e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); open(); }
-  });
-  find.oninput = draft.oninput = () => { if (entries) refresh(); };
-  draft.onkeydown = e => { if (e.key === 'Enter') apply(); };
-  get('resetLanguages').onclick = () => { draft.value = ''; if (entries) refresh(); };
-  get('applyLanguages').onclick = apply;
-  get('closeLanguages').onclick = get('cancelLanguages').onclick = () => dialog.close();
 })();

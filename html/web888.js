@@ -3,6 +3,11 @@ const web888 = (() => {
   const integrated = location.hash === '#web888-sdr' && window.parent !== window;
   const peer = integrated ? window.parent.frames[0] : null;
   let connected = false, enabled = false, lastHz, timeout, bridgeReady = false;
+  function highlightRows() {
+    for (const row of document.getElementById('resultsBody').rows) {
+      row.classList.toggle('tuned', connected && Number(row.dataset.hz) === lastHz);
+    }
+  }
   function init() {
     const button = document.getElementById('radioLink');
     const dialog = document.getElementById('radioHelp');
@@ -39,6 +44,10 @@ const web888 = (() => {
     };
     function status(text, linked) {
       connected = linked;
+      if (!linked && lastHz !== undefined) {
+        lastHz = undefined;
+        highlightRows();
+      }
       if (!linked) button.title = 'Enlazar o reanudar el Web-888';
       button.textContent = text;
       button.setAttribute('aria-pressed', String(linked));
@@ -57,7 +66,6 @@ const web888 = (() => {
     }
     function follow(on) {
       enabled = on;
-      lastHz = undefined;
       clearTimeout(timeout);
       status(on ? 'Enlazando…' : 'SDR pausado', false);
       if (on) watch();
@@ -82,15 +90,14 @@ const web888 = (() => {
       const freq = (hz / 1000).toFixed(3).replace(/(\.\d)0{2}$/, '$1').replace(/(\.\d{2})0$/, '$1');
       status(`Sincronizado Web-888\n${freq} kHz · ${label}`, true);
       button.title = 'Pausar el enlace con Web-888';
-      if (lastHz === hz) return;
-      lastHz = hz;
-      document.getElementById('freqInput').value = String(hz / 1000);
-      searchCatalog();
+      if (lastHz === Math.round(hz)) return;
+      lastHz = Math.round(hz);
+      highlightRows();
     });
     follow(true);
   }
   function tune(khz) {
     if (connected && peer && !peer.closed) peer.postMessage({type:'qrg-tune', khz}, receiver);
   }
-  return {init, tune};
+  return {init, tune, highlightRows};
 })();

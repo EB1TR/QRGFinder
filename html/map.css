@@ -368,3 +368,8 @@ h1 {
 #receiverForm label, #receiverNotice { grid-column:1 / -1; }
 #receiverAddress { min-width:0; }
 #radioLink[aria-pressed="true"] { font-size:clamp(10px,1vw,11px); }
+
+#resultsBody tr.tuned { background-color:#16443a; }
+#resultsBody tr.tuned:hover { background-color:#215749; }
+#resultsBody tr.tuned td.freq { color:#78ffad; }
+#resultsBody tr.tuned[aria-selected="true"] { outline:2px solid var(--accent); outline-offset:-2px; }
