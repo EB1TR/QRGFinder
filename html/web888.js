@@ -1,9 +1,10 @@
 const web888 = (() => {
   let receiver = selectedReceiver();
-  const integrated = location.hash === '#web888-sdr' && window.parent !== window;
-  const peer = integrated ? window.parent.frames[0] : null;
+  let integrated = location.hash === '#web888-sdr' && window.parent !== window;
+  let peer = integrated ? window.parent.frames[0] : null;
+  const peerOrigin = () => integrated ? receiver : location.origin;
   let connected = false, enabled = false, lastHz, timeout, bridgeReady = false;
-  let requestedHz;
+  let requestedHz, previousDialHz;
   function highlightRows() {
     for (const row of document.getElementById('resultsBody').rows) {
       row.classList.toggle('tuned', connected && Number(row.dataset.hz) === lastHz);
@@ -41,6 +42,11 @@ const web888 = (() => {
       }
       receiver = selectedReceiver();
       address.value = next;
+      if (peer && !peer.closed) {
+        bridgeReady = false;
+        peer.location.replace(new URL('sdr/window.html', location.href).href);
+        follow(true);
+      }
       notice.textContent = 'Receptor activo · ' + receiver;
     };
     function status(text, linked) {
@@ -56,7 +62,7 @@ const web888 = (() => {
     function watch() {
       clearTimeout(timeout);
       timeout = setTimeout(() => {
-        if (integrated && !bridgeReady) {
+        if (!bridgeReady) {
           status('Web-888\nSin enlace', false);
           button.title = 'El receptor no ha respondido. Pulsa para revisar la dirección y el código de Webpage.';
         } else {
@@ -70,15 +76,62 @@ const web888 = (() => {
       clearTimeout(timeout);
       status(on ? 'Enlazando…' : 'SDR pausado', false);
       if (on) watch();
-      if (peer && !peer.closed) peer.postMessage({type:'qrg-follow', enabled:on}, receiver);
+      if (peer && !peer.closed) peer.postMessage({type:'qrg-follow', enabled:on}, peerOrigin());
     }
+    const view = document.getElementById('radioView');
+    view.value = preferences.read('radioView') === 'window' ? 'window' : 'integrated';
+    document.getElementById('radioOptions').onclick = () => dialog.showModal();
+    let closeCheck;
+    document.getElementById('radioViewForm').onsubmit = event => {
+      event.preventDefault();
+      if (view.value === 'integrated') {
+        preferences.save('radioView', 'integrated');
+        if (!integrated && peer && !peer.closed) peer.close();
+        window.top.location.href = new URL('sdr/', location.href).href;
+        return;
+      }
+      if (!integrated && peer && !peer.closed) {
+        peer.focus();
+        if (!enabled) follow(true);
+        dialog.close();
+        return;
+      }
+      const popup = window.open(new URL('sdr/window.html', location.href).href,
+        '_blank', 'popup=yes,width=1100,height=850,resizable=yes');
+      if (!popup || popup.closed) {
+        notice.textContent = 'Permite las ventanas emergentes para QRGFinder y vuelve a pulsar Abrir.';
+        return;
+      }
+      if (integrated) {
+        // Mantener vivo el panel que abrió la ventana y liberar la sesión de radio anterior.
+        const host = window.parent;
+        host.document.querySelector('iframe').remove();
+        host.document.body.style.gridTemplateColumns = '1fr';
+        host.history.replaceState(null, '', new URL('.', location.href).href);
+        integrated = false;
+      }
+      peer = popup;
+      preferences.save('radioView', 'window');
+      dialog.close();
+      bridgeReady = false;
+      follow(true);
+      clearInterval(closeCheck);
+      closeCheck = setInterval(() => {
+        if (!popup.closed) return;
+        clearInterval(closeCheck);
+        if (peer !== popup) return;
+        peer = null;
+        enabled = false;
+        clearTimeout(timeout);
+        status('Web-888', false);
+      }, 750);
+    };
     button.onclick = () => {
       if (!peer || peer.closed || enabled && !connected) dialog.showModal();
       else follow(!enabled);
     };
-    if (!peer || peer.closed) return;
     window.addEventListener('message', event => {
-      if (!enabled || event.source !== peer || event.origin !== receiver) return;
+      if (!enabled || !peer || event.source !== peer || event.origin !== peerOrigin()) return;
       const {type, hz, mode} = event.data || {};
       if (type === 'qrg-ready') {
         bridgeReady = true;
@@ -95,20 +148,22 @@ const web888 = (() => {
       if (lastHz === currentHz) return;
       // El primer informe y la confirmación de una fila solo actualizan el resaltado.
       const dialChanged = lastHz !== undefined && currentHz !== requestedHz;
+      const newFrequency = previousDialHz !== undefined && currentHz !== previousDialHz;
+      previousDialHz = currentHz;
       requestedHz = undefined;
       lastHz = currentHz;
       highlightRows();
       if (dialChanged) {
         document.getElementById('freqInput').value = String(currentHz / 1000);
         searchCatalog();
-      }
+      } else if (newFrequency) restoreDismissed();
     });
-    follow(true);
+    if (peer && !peer.closed) follow(true);
   }
   function tune(khz) {
     if (!connected || !peer || peer.closed || !Number.isFinite(khz)) return;
     requestedHz = Math.round(khz * 1000);
-    peer.postMessage({type:'qrg-tune', khz}, receiver);
+    peer.postMessage({type:'qrg-tune', khz}, peerOrigin());
   }
   return {init, tune, highlightRows};
 })();

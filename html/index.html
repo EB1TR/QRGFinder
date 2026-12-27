@@ -18,7 +18,6 @@
       --fg-muted: #bbbbc6;
       --accent: #bd93f9;
       --accent2: #6272a4;
-      --danger: #ff5555;
 
       --src-ilg: #bd93f9;
       --src-eibi: #50fa7b;
@@ -269,11 +268,6 @@
     .source-aoki  { color: var(--src-aoki); }
     .source-hfcc  { color: var(--src-hfcc); }
 
-    .off-air {
-      color: var(--danger);
-      font-weight: 600;
-    }
-
     /* ---------- STATUS LINE + SELECTOR DE COLUMNAS ---------- */
     .status-line {
       display: flex;
@@ -347,7 +341,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="map.css?v=15">
+  <link rel="stylesheet" href="map.css?v=20">
   <link rel="stylesheet" href="languages.css?v=4">
 </head>
 <body>
@@ -363,7 +357,10 @@
     <span>Local <time id="localClock">--:--:--</time></span>
   </span>
   <div class="receiver-info">
+    <div class="radio-actions">
     <button type="button" id="radioLink" title="Enlazar o pausar el Web-888">Web-888</button>
+    <button type="button" id="radioOptions" title="Vista y configuración del Web-888" aria-label="Vista y configuración del Web-888" aria-haspopup="dialog">▾</button>
+    </div>
     <span id="versionInfo" class="version-info"></span>
   </div>
 </h1>
@@ -536,7 +533,7 @@
           <th data-col="days"     class="center">Días</th>
           <th data-col="lang"     class="left">Idioma</th>
           <th data-col="power"    class="center">Potencia (kW)</th>
-          <th data-col="azi"      class="center">Azi</th>
+          <th data-col="azi"      class="center" title="Azimut de emisión desde el transmisor">Azi</th>
           <th data-col="location" class="left">Location</th>
           <th data-col="target"   class="center">Destino</th>
           <th data-col="itu"      class="center">ITU</th>
@@ -567,13 +564,20 @@
     <button>Guardar</button>
     <small id="receiverNotice" role="status">Deja el campo vacío y guarda para usar el receptor predeterminado.</small>
   </form>
-  <p><a href="sdr/" target="_top">Abrir Web-888 y QRGFinder lado a lado</a></p>
+  <form id="radioViewForm">
+    <label for="radioView">Vista del Web-888</label>
+    <select id="radioView">
+      <option value="integrated">Lado a lado</option>
+      <option value="window">Ventana independiente</option>
+    </select>
+    <button>Abrir</button>
+  </form>
   <details>
     <summary>Configurar la sincronización directa</summary>
     <p>En la administración del Web-888, abre Webpage y añade esta línea al campo Additional HTML/Javascript. Pulsa Intro al final del texto y vuelve a abrir la vista conjunta.</p>
     <textarea id="bridgeSnippet" aria-label="Código para Webpage" rows="5" readonly onclick="this.select()" style="width:100%;box-sizing:border-box"></textarea>
   </details>
-  <p>El dial resalta en verde las filas de la frecuencia sintonizada sin cambiar tu búsqueda. Haz doble clic en una fila para sintonizar o pulsa «Sincronizado Web-888» para pausar.</p>
+  <p>Mover el dial busca la frecuencia en QRGFinder. Haz doble clic en una fila para sintonizar o pulsa «Sincronizado Web-888» para pausar.</p>
   <form method="dialog"><button>Cerrar</button></form>
 </dialog>
 <script src="config.js"></script>
@@ -583,9 +587,9 @@
 <script src="preferences.js?v=3"></script>
 <script src="runtime.js"></script>
 <script src="receiver.js"></script>
-<script src="web888.js?v=12"></script>
-<script src="map.js?v=2"></script>
-<script src="catalog.js?v=14"></script>
+<script src="web888.js?v=14"></script>
+<script src="map.js?v=9"></script>
+<script src="catalog.js?v=15"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   const clockOptions = {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'};
@@ -601,6 +605,32 @@
 
   let catalog, requestId = 0, LAST_DATA = [];
   let appliedQuery = null, appliedView = null, checkingCatalog = false;
+
+  const dismissed = new Set();
+
+  function restoreDismissed() {
+    if (!dismissed.size) return;
+    dismissed.clear();
+    applyTimeAndDistanceFilter(true);
+  }
+
+  function remapDismissed(results) {
+    if (!dismissed.size) return;
+    const key = r => JSON.stringify([r.source,r.station,r.freq,r.start,r.stop,r.days,r.day_rule,
+      r.lang,r.location,r.itu,r.target,r.azi,r.power,r.remarks,r.signal]);
+    const counts = new Map();
+    for (const row of dismissed) {
+      const id = key(row);
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    dismissed.clear();
+    for (const row of results) {
+      const id = key(row);
+      if (!counts.get(id)) continue;
+      dismissed.add(row);
+      counts.set(id, counts.get(id) - 1);
+    }
+  }
 
   function currentCatalog() {
     return catalog ??= loadCatalog().then(search => {
@@ -626,6 +656,7 @@
       next.showVersions();
       catalog = Promise.resolve(next);
       if (results) {
+        remapDismissed(results);
         LAST_DATA = results;
         applyTimeAndDistanceFilter(true);
         document.getElementById('apiStatus').textContent = 'Catálogo actualizado';
@@ -882,7 +913,6 @@
     const current = total ? Math.floor(offset / pageSize) + 1 : 0;
     document.getElementById('pageInfo').textContent = `Página ${current} de ${pages}`;
     rows = rows.slice(offset, offset + pageSize);
-    const { highlightOffAir } = options || {};
     const tbody = document.getElementById('resultsBody');
     const activeAtRender = timeWindow(options?.interval?.now ?? new Date());
     const countEl = document.getElementById('resultsCount');
@@ -956,18 +986,16 @@
       if (options?.interval) {
         const phase = onAirNow ? 'live' : options.interval.phase(r);
         tr.dataset.phase = phase;
-        const description = {before:'Ya finalizada', after:'Próxima emisión', live:'En emisión', both:'Finalizada y próxima a repetirse'}[phase];
+        const description = {before:'Ya finalizada', after:'Próxima emisión', live:'En emisión', both:'Finalizada y próxima a repetirse', inactive:'Sin emisión prevista hoy UTC o sin horario válido'}[phase];
         tdUTC.title = tdUTC.textContent + ' · ' + description;
         tdUTC.setAttribute('aria-label', tdUTC.title);
       }
-      if (highlightOffAir && !onAirNow) tdUTC.classList.add('off-air');
       tr.appendChild(tdUTC);
 
       const tdDays = document.createElement('td');
       tdDays.className = 'center';
       tdDays.dataset.col = 'days';
       tdDays.textContent = r.day_rule || daysStr;
-      if (highlightOffAir && !onAirNow) tdDays.classList.add('off-air');
       tr.appendChild(tdDays);
 
       const tdLang = document.createElement('td');
@@ -986,6 +1014,17 @@
       tdAzi.className = 'center';
       tdAzi.dataset.col = 'azi';
       tdAzi.textContent = azi;
+      const direction = txDirection(azi);
+      if (direction !== null) {
+        const arrow = document.createElement('span');
+        arrow.className = 'tx-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.textContent = direction === 'ND' ? '◎' : '↑';
+        if (direction !== 'ND') arrow.style.transform = 'rotate(' + direction + 'deg)';
+        arrow.style.color = colorBySource(r.source);
+        tdAzi.title = txLabel(azi);
+        tdAzi.prepend(arrow);
+      }
       tr.appendChild(tdAzi);
 
       const tdLoc = document.createElement('td');
@@ -1043,7 +1082,22 @@
         if (!cell.title) cell.title = cell.textContent;
       }
       tr.tabIndex = 0;
-      tr.ondblclick = () => web888.tune(r.freq);
+      tr.title = 'Ctrl o ⌘ + clic para ocultar temporalmente esta emisión';
+      function dismiss(event) {
+        if (!event.ctrlKey && !event.metaKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!tr.isConnected || event.detail > 1) return;
+        dismissed.add(r);
+        if (selectedEmission === r) selectedEmission = null;
+        applyTimeAndDistanceFilter(true);
+      }
+      // Capturar antes de los enlaces de idioma, destino e ITU. En macOS Ctrl+clic abre el menú.
+      tr.addEventListener('click', dismiss, true);
+      tr.addEventListener('contextmenu', dismiss, true);
+      tr.ondblclick = event => {
+        if (!event.ctrlKey && !event.metaKey) web888.tune(r.freq);
+      };
       tr.onclick = event => {
         if (event.detail > 1) return;
         selectedEmission = selectedEmission === r ? null : r;
@@ -1098,6 +1152,7 @@
     userLatLng = locator;
 
     let rows = baseRows.filter(entry => {
+      if (dismissed.has(entry)) return false;
       if (!hasExplicitTime && mode !== 'all' && !matches(entry)) {
         return false;
       }
@@ -1114,8 +1169,8 @@
       return true;
     });
 
-    const interval = !hasExplicitTime && mode === 'window'
-      ? {now, phase: intervalPhase(now, before, after)}
+    const interval = !hasExplicitTime && (mode === 'window' || mode === 'all')
+      ? {now, phase: mode === 'all' ? utcDayPhase(now) : intervalPhase(now, before, after)}
       : null;
     if (!hasExplicitTime && mode !== 'now') {
       rows = orderByTime(rows, now, interval?.phase);
@@ -1127,7 +1182,7 @@
       selectedEmission = rows.slice(offset, offset + pageSize).find(row =>
         keys.every(key => row[key] === selectedEmission[key])) || null;
     }
-    renderResults(rows, { interval, highlightOffAir: !hasExplicitTime && mode === 'all' }, offset);
+    renderResults(rows, { interval }, offset);
   }
 
   async function searchCatalog() {
@@ -1165,7 +1220,7 @@
       apiStatusEl.textContent = 'Selecciona alguna fuente.';
       apiStatusEl.style.color = '#ff5555';
       LAST_DATA = [];
-      renderResults([], { highlightOffAir: false });
+      renderResults([], {});
       return;
     }
 
@@ -1195,6 +1250,7 @@
       if (id !== requestId) return;
       const data = search(appliedQuery);
       selectedEmission = null;
+      dismissed.clear();
       LAST_DATA = data;
       const ms = Math.round(performance.now() - t0);
 
@@ -1209,12 +1265,13 @@
       apiStatusEl.textContent = `Error: ${err.message}`;
       apiStatusEl.style.color = '#ff5555';
       LAST_DATA = [];
-      renderResults([], { highlightOffAir: false });
+      renderResults([], {});
     }
   }
 
   function clearFilters() {
     ++requestId;
+    dismissed.clear();
     appliedQuery = null;
     [
       'freqInput','freqTolInput','stationInput','langInput',
@@ -1331,7 +1388,7 @@
       const minute = Math.floor(Date.now() / 60000);
       if (minute === lastMinute || document.hidden) return;
       lastMinute = minute;
-      if (mode.value !== 'all' && !timeEl.value.trim() && LAST_DATA.length && pageOffset === 0)
+      if (appliedView && !appliedView.hasExplicitTime && LAST_DATA.length)
         applyTimeAndDistanceFilter(true);
     }, 5000);
     mode.addEventListener('change', () => {

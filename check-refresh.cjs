@@ -25,7 +25,8 @@ run(html.slice(html.indexOf('function applyTimeAndDistanceFilter'),html.indexOf(
 run(`
   showVersions = () => {};
   let userLatLng, pageSize=2, pageOffset=2, selectedEmission={station:'BBC',freq:3};
-  function renderResults(rows, options, offset) { pageOffset = offset; }
+  let visible;
+  function renderResults(rows, options, offset) { pageOffset = offset; visible = rows; }
   appliedView={mode:'all',before:0,after:0,hasExplicitTime:true,distFilters:[],locator:null};
   appliedQuery={station:'BBC'};
 `);
@@ -39,6 +40,13 @@ run(`
   assert.equal(run('LAST_DATA.length'),4);
   assert.equal(run('pageOffset'),2);
   assert.ok(run('selectedEmission === LAST_DATA[2]'));
+  run('dismissed.add(LAST_DATA[0]); applyTimeAndDistanceFilter(true)');
+  assert.equal(run('visible.length'),3);
+  assert.equal(run('visible[0].freq'),2);
+  run('remapDismissed(LAST_DATA = JSON.parse(JSON.stringify(LAST_DATA))); applyTimeAndDistanceFilter(true)');
+  assert.equal(run('visible.length'),3);
+  run('restoreDismissed()');
+  assert.equal(run('visible.length'),4);
   version++;
   await check();
   assert.equal(warnings,1);

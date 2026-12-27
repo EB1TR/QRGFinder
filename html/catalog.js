@@ -184,7 +184,12 @@ function showVersions(rows) {
 function intervalPhase(now, before, after) {
   const past = timeWindow(now, 0, before);
   const future = timeWindow(now, after);
-  return row => past(row) ? (future(row) ? 'both' : 'before') : 'after';
+  return row => past(row) ? (future(row) ? 'both' : 'before') : (future(row) ? 'after' : 'inactive');
+}
+
+function utcDayPhase(now) {
+  const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+  return intervalPhase(now, minute, 1439 - minute);
 }
 
 function orderByTime(rows, now, phase) {
@@ -192,7 +197,7 @@ function orderByTime(rows, now, phase) {
   const before = [], live = [], after = [];
   for (const row of rows) {
     if (active(row)) live.push(row);
-    else if (phase && phase(row) !== 'after') before.push(row);
+    else if (phase && ['before','both'].includes(phase(row))) before.push(row);
     else after.push(row);
   }
   // El orden temporal solo desempata emisiones en la misma frecuencia.

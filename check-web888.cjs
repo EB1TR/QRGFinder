@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const rx = 'http://192.0.2.10:8073', app = 'http://localhost:8000';
 const bridge = fs.readFileSync('html/web888-bridge.js','utf8');
 const code = fs.readFileSync('html/receiver.js','utf8') + fs.readFileSync('html/web888.js','utf8');
-const fields = {bridgeSnippet:{},receiverForm:{},receiverAddress:{},receiverNotice:{},
+const fields = {radioView:{},radioViewForm:{},radioOptions:{},radioHelp:{showModal(){},close(){}},bridgeSnippet:{},receiverForm:{},receiverAddress:{},receiverNotice:{},
   radioLink:{setAttribute(){}},freqInput:{}};
 function row(hz) {
   return {dataset:{hz:String(hz)},classList:{toggle(name,on){assert.equal(name,'tuned');this.on=on;}}};
@@ -14,7 +14,7 @@ fields.resultsBody = {rows:[row(7100500),row(7100500),row(7100501),row(6055000)]
 const highlights = () => fields.resultsBody.rows.map(r=>r.classList.on);
 let saved;
 const standalone = vm.createContext({
-  URL,window:{web888URL:rx,qrgConfig:{receiver:'http://web888.local'}},
+  URL,window:{addEventListener(){},web888URL:rx,qrgConfig:{receiver:'http://web888.local'}},
   location:{origin:app,pathname:'/',href:app+'/',hash:''},
   document:{getElementById:id=>fields[id]},
   preferences:{read:()=>saved,save:(_,value)=>saved=value}
@@ -65,9 +65,11 @@ const radioContext = {URL,document:doc,window:receiverWindow,location:{origin:rx
 vm.runInNewContext(bridge,{...radioContext,document:{...doc,referrer:'http://example.org/'}});
 assert.equal(sample,undefined);
 const searches = [];
+let restores = 0;
 const finder = vm.createContext({
   URL,window:finderWindow,location:{origin:app,pathname:'/',href:app+'/',hash:'#web888-sdr'},
   preferences:{read:()=>null},document:{getElementById:id=>fields[id]},
+  restoreDismissed(){restores++},
   searchCatalog(){searches.push(fields.freqInput.value);},setTimeout(fn){expire=fn},clearTimeout(){}
 });
 vm.runInContext(code+';web888.init()',finder);
@@ -89,6 +91,7 @@ fields.resultsBody.rows=[row(6055000),row(7100500)];
 vm.runInContext('web888.highlightRows()',finder);
 assert.deepEqual(highlights(),[true,false]);
 assert.deepEqual(searches,[]);
+assert.equal(restores,1);
 receiverWindow.ext_get_freq=()=>7100500;
 sample();
 assert.deepEqual(searches,['7100.5']);
@@ -109,3 +112,75 @@ expire();
 assert.deepEqual(highlights(),[false,false]);
 assert.deepEqual(searches,['7100.5']);
 console.log('Vista /sdr/ simulada OK');
+
+// Ventana independiente, con los dos saltos de postMessage y el puente real.
+const prefs = new Map();
+let toMain, toPopup, toRx, poll, checkClosed, blocked = true, tuned;
+const main = {
+  web888URL:rx, location:{},
+  addEventListener(_,fn){toMain=fn},
+  open(url){assert.equal(url,app+'/sdr/window.html');return blocked ? null : popup},
+  postMessage(data,origin){assert.equal(origin,app);toMain({source:popup,origin:app,data})}
+};
+main.top = main.parent = main;
+const popup = {
+  opener:main, addEventListener(_,fn){toPopup=fn},
+  postMessage(data,origin){
+    assert.equal(origin,app);
+    const fromRadio = ['qrg-ready','qrg-frequency'].includes(data.type);
+    toPopup?.({source:fromRadio ? radio : main, origin:fromRadio ? rx : app, data});
+  },
+  close(){this.closed=true}
+};
+popup.top = popup;
+const radio = {
+  parent:popup, top:popup, ext_get_freq:()=>7100500, ext_get_mode:()=>'am',
+  ext_zoom:{CUR:4}, ext_tune:khz=>tuned=khz,
+  addEventListener(_,fn){toRx=fn},
+  postMessage(data,origin){assert.equal(origin,rx);toRx({source:popup,origin:app,data})}
+};
+popup.frames=[radio];
+const separate = vm.createContext({
+  URL,window:main,location:{origin:app,href:app+'/',hash:''},
+  preferences:{read:key=>prefs.get(key),save:(key,value)=>prefs.set(key,value)},
+  document:{getElementById:id=>fields[id]},clearInterval(){},setInterval(fn){checkClosed=fn},
+  clearTimeout(){},setTimeout(){},searchCatalog(){searches.push(fields.freqInput.value)},
+  restoreDismissed(){}
+});
+vm.runInContext(code+';web888.init()',separate);
+const openView = () => fields.radioViewForm.onsubmit({preventDefault(){}});
+fields.radioView.value='window';
+openView();
+assert.match(fields.receiverNotice.textContent,/emergentes/);
+assert.equal(prefs.size,0);
+blocked=false;
+openView();
+assert.equal(prefs.get('radioView'),'window');
+const frame={contentWindow:radio};
+vm.runInNewContext(fs.readFileSync('html/sdr/window.js','utf8'),{
+  window:popup,location:{origin:app},document:{querySelector:()=>frame},selectedReceiver:()=>rx
+});
+assert.equal(frame.src,rx+'/');
+vm.runInNewContext(bridge,{...radioContext,window:radio,setInterval(fn){poll=fn}});
+assert.match(fields.radioLink.textContent,/7100.5 kHz · AM/);
+toPopup({source:main,origin:'http://example.org',data:{type:'qrg-tune',khz:999}});
+assert.equal(tuned,undefined);
+vm.runInContext('web888.tune(6100)',separate);
+assert.equal(tuned,6100);
+radio.ext_get_freq=()=>6100000;
+poll();
+assert.deepEqual(searches,['7100.5']);
+radio.ext_get_freq=()=>7100000;
+poll();
+assert.deepEqual(searches,['7100.5','7100']);
+popup.close();
+checkClosed();
+assert.equal(fields.radioLink.textContent,'Web-888');
+fields.radioView.value='integrated';
+vm.runInContext('web888.init()',separate);
+assert.equal(fields.radioView.value,'window');
+fields.radioView.value='integrated';
+openView();
+assert.equal(main.location.href,app+'/sdr/');
+assert.equal(prefs.get('radioView'),'integrated');
+console.log('Ventana independiente simulada OK');

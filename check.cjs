@@ -79,10 +79,57 @@ const enabled = mixed({source:'ilg,aoki'});
 assert.deepEqual(enabled.map(r => r.freq), [891,6000,6000,6000,12000]);
 assert.deepEqual(orderByTime(enabled,midnight,phase).map(r => r.freq), [891,6000,6000,6000,12000]);
 assert.deepEqual(orderByTime(enabled,midnight,phase).slice(1,4).map(r => r.stop), [ended.stop,saturday.stop,next.stop]);
-const dataRows = rows.filter(r => displayLanguage(r) === 'data');
+const byFrequency = rows.slice().sort((a,b) => a.freq - b.freq);
+const dataRows = byFrequency.filter(r => displayLanguage(r) === 'data');
 assert.equal(displayLanguage({signal:'DATA:MORSE'}), 'data');
 assert.equal(displayLanguage({lang:'spa'}), 'spa');
 assert.equal(displayLanguage({signal:'-CW'}), '—');
 assert.deepEqual(search({lang:'data'}), dataRows);
-assert.deepEqual(search({lang:'!data'}), rows.filter(r => displayLanguage(r) !== 'data'));
+assert.deepEqual(search({lang:'!data'}), byFrequency.filter(r => displayLanguage(r) !== 'data'));
 console.log('data', dataRows.length, '!data', rows.length-dataRows.length);
+
+const mapContext = vm.createContext({colorBySource: () => '#8be9fd'});
+vm.runInContext(fs.readFileSync('html/map.js','utf8'), mapContext);
+const {txDirection, txLabel, beamSymbols} = mapContext;
+for (const value of [null, '', '000', '361', '-40', '90/270']) {
+  assert.equal(txDirection(value), null);
+  assert.equal(beamSymbols([{row:{azi:value}}], false), '');
+}
+assert.equal(txDirection('360'), 0);
+assert.match(txLabel('090'), /90° E$/);
+assert.match(txLabel('225'), /225° SO$/);
+const beams = beamSymbols(['090',90,270,'ND'].map(azi => ({row:{azi}})), false);
+assert.deepEqual(beams.match(/rotate\(\d+\)/g), ['rotate(90)','rotate(270)']);
+assert.match(beams, /<circle/);
+assert.equal((beams.match(/<path /g) || []).length, 2); // Un único sector por azimut distinto.
+
+const morning = new Date('2026-12-27T09:31:00Z');
+const today = utcDayPhase(morning);
+const slot = {days:'1234567', start:'1400', stop:'1500'};
+assert.equal(today(slot),'after');
+assert.equal(today({...slot,start:'0800',stop:'0931'}),'before');
+assert.equal(today({...slot,days:'.2.....'}),'inactive');
+assert.equal(today({...slot,start:null}),'inactive');
+assert.equal(today({...slot,start:'2300',stop:'0100'}),'both');
+assert.equal(onAirAt({...slot,start:'2300',stop:'0100'},new Date('2026-12-27T00:30Z')),true);
+
+const {solarPosition,paintTwilight} = mapContext;
+const noon = solarPosition(Date.parse('2026-03-20T12:00Z'));
+assert.ok(Math.abs(noon.longitude) < .05 && Math.abs(noon.declination) < .01);
+for (const [month,sign] of [['06',1],['12',-1]]) {
+  const sun = solarPosition(Date.parse('2026-'+month+'-21T12:00Z'));
+  assert.ok(Math.abs(sun.declination - sign*.409) < .002);
+}
+const pixels = new Uint8ClampedArray(256*256*4);
+paintTwilight(pixels,{x:0,y:0,z:0},{declination:0,longitude:0});
+const alpha = x => pixels[(128*256+x)*4+3];
+assert.equal(alpha(128),0);
+assert.ok(alpha(0)>100 && alpha(255)===alpha(0));
+assert.equal(alpha(64),0);
+assert.equal(alpha(55),153);
+assert.ok(alpha(56)<153);
+for (let x=56;x<64;x++) {
+  assert.ok(alpha(x)>alpha(x+1));
+  const k = (128*256+x)*4;
+  assert.deepEqual([...pixels.slice(k,k+3)], [4,9,40]);
+}

@@ -43,6 +43,7 @@ function setupMap() {
     maxZoom:18,
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
+  const twilight = greyLineLayer();
   markersLayer = L.layerGroup().addTo(map);
   L.control.scale({imperial:false}).addTo(map);
   const tools = L.control({position:'topright'});
@@ -51,6 +52,13 @@ function setupMap() {
     L.DomEvent.disableClickPropagation(bar);
     for (const [label, action] of [
       ['Encuadrar', fitRoutes],
+      ['Grey Line', e => {
+        const on = !map.hasLayer(twilight);
+        if (on) twilight.addTo(map);
+        else twilight.remove();
+        preferences.save('greyLine', on);
+        e.currentTarget.setAttribute('aria-pressed', String(on));
+      }],
       ['Mundo', () => map.setView([18,0],2)],
       [map.getContainer().classList.contains('light') ? 'Mapa oscuro' : 'Mapa claro', e => {
         const light = map.getContainer().classList.toggle('light');
@@ -61,6 +69,10 @@ function setupMap() {
       const button = L.DomUtil.create('button','',bar);
       button.type = 'button';
       button.textContent = label;
+      if (label === 'Grey Line') {
+        button.setAttribute('aria-pressed', String(map.hasLayer(twilight)));
+        button.title = 'Mostrar u ocultar la noche y el crepúsculo en tiempo real';
+      }
       button.onclick = action;
     }
     return bar;
@@ -90,6 +102,39 @@ function updateMap(rows) {
   drawSites();
 }
 
+// En Mercator, el norte local está arriba. El tamaño del símbolo no expresa alcance.
+function txDirection(value) {
+  const raw = String(value ?? '').trim().toUpperCase();
+  if (raw === 'ND') return 'ND';
+  if (!/^\d{1,3}(?:\.\d+)?$/.test(raw) || +raw <= 0 || +raw > 360) return null;
+  return +raw % 360;
+}
+
+function txLabel(value) {
+  const angle = txDirection(value);
+  if (angle === 'ND') return 'Emisión no direccional';
+  if (angle === null) return '';
+  const compass = ['N','NE','E','SE','S','SO','O','NO'][Math.round(angle / 45) % 8];
+  return 'Azimut de emisión · ' + angle + '° ' + compass;
+}
+
+function beamSymbols(items, compact) {
+  const seen = new Set();
+  let shapes = '';
+  for (const {row} of items) {
+    const angle = txDirection(row.azi);
+    if (angle === null || seen.has(angle)) continue;
+    seen.add(angle);
+    const color = colorBySource(row.source);
+    shapes += angle === 'ND'
+      ? `<g fill="none" stroke="${color}" opacity=".8"><circle r="16"/><circle r="22" opacity=".55"/></g>`
+      : `<g transform="rotate(${angle})" fill="${color}">
+          <path d="M0 0 L-17 -49 A52 52 0 0 1 17 -49 Z" opacity=".42"/>
+        </g>`;
+  }
+  return shapes ? `<svg aria-hidden="true" class="tx-beams${compact ? ' compact' : ''}" viewBox="-54 -54 108 108">${shapes}</svg>` : '';
+}
+
 function drawSites() {
   markersLayer.clearLayers();
   // Agrupar por distancia en pantalla para separar ubicaciones al ampliar.
@@ -106,7 +151,7 @@ function drawSites() {
     const stops = colors.map((c,i) => c + ' ' + i*100/colors.length + '% ' + (i+1)*100/colors.length + '%');
     const fill = colors.length === 1 ? colors[0] : 'conic-gradient(' + stops.join(',') + ')';
     const icon = L.divIcon({className:'site-dot',iconSize:[16,16],
-      html:'<span style="display:block;position:absolute;inset:0;border-radius:50%;background:'+fill+';box-shadow:0 0 12px '+colors[0]+'88"></span>'});
+      html:beamSymbols(items,groups.length > 10)+'<span style="display:block;position:absolute;inset:0;border-radius:50%;background:'+fill+';box-shadow:0 0 12px '+colors[0]+'88"></span>'});
     let details = '';
     if (userLatLng) {
       const km = Math.round(haversineDistanceKm(...userLatLng,...point));
@@ -119,13 +164,19 @@ function drawSites() {
       (details ? '<br><small>' + details + '</small>' : '');
     const popup = items.map(({row:r,point:p}) => {
       const range = userLatLng ? ' · ' + Math.round(haversineDistanceKm(...userLatLng,...p)) + ' km' : '';
+      const tx = txLabel(r.azi);
       return '<b style="color:'+colorBySource(r.source)+'">'+mapText(r.source.toUpperCase())+
         '</b> · '+mapText(r.station)+'<br>'+r.freq.toFixed(1)+' kHz · '+mapText(r.location || r.itu)+range+
+        (tx ? '<br>'+tx : '')+
         '<br><small>'+p[0].toFixed(4)+', '+r.lon.toFixed(4)+'</small>';
     }).join('<hr>');
+    const angle = txDirection(row.azi);
+    const side = typeof angle === 'number' && Math.abs(Math.sin(angle*Math.PI/180)) > .65
+      ? (angle < 180 ? 'left' : 'right')
+      : (map.latLngToContainerPoint(point).x > map.getSize().x/2 ? 'right':'left');
     L.marker(point,{icon,title:row.station || row.itu || ''})
       .bindTooltip(label,{permanent:groups.length <= 6 && map.getSize().x > 630,
-        direction:map.latLngToContainerPoint(point).x > map.getSize().x/2 ? 'right':'left',
+        direction:side,
         offset:[0,0], opacity:1})
       .bindPopup(popup,{maxHeight:230}).addTo(markersLayer);
   }
@@ -136,4 +187,68 @@ function drawSites() {
       .bindTooltip('RX · '+mapText(grid),{permanent:true,direction:'top',offset:[0,-15],opacity:1})
       .addTo(markersLayer);
   }
+}
+
+// Coordenadas solares aproximadas según https://aa.usno.navy.mil/faq/sun_approx
+function solarPosition(ms) {
+  const rad = Math.PI / 180;
+  const days = ms / 86400000 - 10957.5;
+  const g = (357.529 + .98560028 * days) * rad;
+  const q = (280.459 + .98564736 * days) * rad;
+  const ecliptic = q + rad * (1.915 * Math.sin(g) + .020 * Math.sin(2*g));
+  const tilt = (23.439 - .00000036 * days) * rad;
+  const ra = Math.atan2(Math.cos(tilt)*Math.sin(ecliptic), Math.cos(ecliptic));
+  const hour = 2*Math.PI * (days % 1) + q - ra;
+  return {declination: Math.asin(Math.sin(tilt)*Math.sin(ecliptic)),
+          longitude: Math.atan2(-Math.sin(hour), Math.cos(hour))};
+}
+
+// Teselas transparentes en Mercator. La altura solar determina el tono de cada píxel.
+function paintTwilight(pixels, {x,y,z}, sun) {
+  const step = 2*Math.PI / (256 * 2**z);
+  const cosHour = new Float64Array(256);
+  for (let i=0; i<256; i++) {
+    cosHour[i] = Math.cos((x*256+i+.5)*step - Math.PI - sun.longitude);
+  }
+  const twilightDepth = Math.sin(12 * Math.PI / 180);
+  for (let j=0; j<256; j++) {
+    const merc = Math.PI - (y*256+j+.5)*step;
+    const a = Math.tanh(merc)*Math.sin(sun.declination);
+    const b = Math.cos(sun.declination)/Math.cosh(merc);
+    for (let i=0; i<256; i++) {
+      const height = a + b*cosHour[i];
+      if (height >= 0) continue;
+      const k = (j*256+i)*4;
+      // Degradado suave entre el horizonte y los 12° bajo él.
+      const t = Math.min(1, -height / twilightDepth);
+      pixels[k] = 4;
+      pixels[k+1] = 9;
+      pixels[k+2] = 40;
+      pixels[k+3] = 153 * t*t * (3 - 2*t);
+    }
+  }
+}
+
+function greyLineLayer() {
+  const pane = map.createPane('twilight');
+  pane.style.zIndex = '250';
+  pane.style.pointerEvents = 'none';
+  const layer = L.gridLayer({pane:'twilight', maxZoom:18, updateWhenIdle:true});
+  layer.createTile = coords => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(256,256);
+    paintTwilight(image.data, coords, solarPosition(Date.now()));
+    ctx.putImageData(image,0,0);
+    return canvas;
+  };
+  function refresh() {
+    if (!document.hidden && map.hasLayer(layer)) layer.redraw();
+  }
+  setInterval(refresh,60000);
+  document.addEventListener('visibilitychange',refresh);
+  layer.on('add remove', event => map.getContainer().classList.toggle('grey-line', event.type === 'add'));
+  if (preferences.read('greyLine') !== false) layer.addTo(map);
+  return layer;
 }

@@ -23,7 +23,10 @@ Abrir http://localhost:8000 en un navegador con DecompressionStream. El mapa usa
 - AHORA comprueba el día y la hora UTC. El inicio está incluido y el final excluido. Una emisión nocturna pertenece al día en que comienza.
 - INTERVALO incluye las emisiones que se solapan con la ventana de escucha. Antes y Después admiten de 0 a 10080 minutos por separado y empiezan con 10 y 15. Ambos quedan desactivados en ALL, AHORA y con hora manual.
 - La hora manual HHMM tiene prioridad y busca por hora sin día de la semana. Cambiar el selector borra la hora manual.
-- La primera página de los modos en directo se recalcula cada minuto. El mapa muestra la página actual. La paginación se adapta al alto disponible. En ventanas de escritorio desde 960 × 600 se mantiene la vista fija. En pantallas menores se permite desplazar la página. La web comprueba el catálogo cada minuto mientras está visible y al volver a la pestaña. Cuando cambia, repite la última consulta aplicada sin tocar los campos en edición y conserva la página si sigue disponible. Si falla la descarga, mantiene los resultados y vuelve a intentarlo.
+- **Grey Line** muestra el límite día/noche y el crepúsculo según la hora real, incluso con una hora de búsqueda manual. Se actualiza cada minuto y recuerda si la ocultas.
+- **Ctrl + clic** o **⌘ + clic** en una fila la oculta de la tabla y del mapa. Se mantiene oculta al paginar y en las actualizaciones automáticas. Vuelve al buscar o al cambiar la frecuencia del Web-888.
+- La flecha de Azi y el abanico del mapa indican hacia dónde emite la antena. El tamaño y la apertura son simbólicos. La línea hasta el receptor muestra el trayecto. Los círculos representan ND (no direccional). Los valores vacíos, ambiguos como 000 o sin azimut válido quedan sin símbolo.
+- Los resultados sin hora manual se recalculan cada minuto. ALL usa las mismas flechas y colores que INTERVALO para el día UTC completo. Los horarios sin emisión prevista hoy o sin datos válidos aparecen en gris. El mapa muestra la página actual. La paginación se adapta al alto disponible. En ventanas de escritorio desde 960 × 600 se mantiene la vista fija. En pantallas menores se permite desplazar la página. La web comprueba el catálogo cada minuto mientras está visible y al volver a la pestaña. Cuando cambia, repite la última consulta aplicada sin tocar los campos en edición y conserva la página si sigue disponible. Si falla la descarga, mantiene los resultados y vuelve a intentarlo.
 
 ## Preferencias locales
 
@@ -130,11 +133,15 @@ La dirección guardada en cada navegador tiene prioridad. Para volver al valor d
 
 El código carga `web888-bridge.js` desde el servidor de QRGFinder dentro del receptor. Usa únicamente un servidor bajo tu control y una red privada de confianza. Si cambias el protocolo, nombre, IP o puerto de QRGFinder, genera y sustituye la línea. Para desactivar la integración, retírala.
 
-### 3. Comprobar la sincronización
+### 3. Elegir la vista y comprobar la sincronización
+
+En QRGFinder pulsa **Web-888** o la flecha **▾** junto al indicador. Selecciona **Lado a lado** o **Ventana independiente** y pulsa **Abrir**. El navegador recuerda la última vista abierta. La dirección directa `/sdr/` siempre abre la vista integrada.
+
+La ventana independiente se abre desde QRGFinder. Permite ventanas emergentes para esta dirección en Safari si lo solicita. Mantén abierta la página que lanzó el receptor. Las dos vistas usan el mismo código de Webpage para un mismo origen de QRGFinder.
 
 Abre `/sdr/` desde esa misma dirección. Por ejemplo, si QRGFinder está en `http://192.0.2.20:8083/`, abre `http://192.0.2.20:8083/sdr/`. Comprueba que aparece **Sincronizado Web-888** con la frecuencia y el modo. Al mover el dial del Web-888, QRGFinder busca la nueva frecuencia con la tolerancia y los demás filtros actuales. Al hacer doble clic en una fila se sintoniza esa frecuencia conservando la búsqueda y la página. Al conectar o reanudar también se conserva la búsqueda. En todos los casos se resaltan en verde las filas que coinciden con la sintonía con precisión de 1 Hz. Pulsa el indicador para pausar o reanudar.
 
-- **Sin enlace**. Comprueba que el panel izquierdo carga el receptor correcto, que `/web888-bridge.js` responde en el servidor QRGFinder y que el código guardado en Webpage contiene el mismo origen que la barra de direcciones.
+- **Sin enlace**. Comprueba que el panel o la ventana carga el receptor correcto, que `/web888-bridge.js` responde en el servidor QRGFinder y que el código guardado en Webpage contiene el mismo origen que la barra de direcciones.
 - **Sin frecuencia**. Comprueba que el receptor ha iniciado la escucha y tiene un canal disponible.
 - Si funciona en un navegador y en otro no, revisa la dirección guardada en cada navegador y la configuración predeterminada en `/runtime.js`.
 

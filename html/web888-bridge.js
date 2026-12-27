@@ -49,5 +49,7 @@ function connectRadio(peer, origin, radio) {
   if (origin === location.origin || !document.referrer ||
       new URL(document.referrer).origin !== origin) return;
   const panels = window.parent.frames;
-  if (panels.length === 2 && panels[0] === window) connectRadio(panels[1], origin, window);
+  if (panels[0] !== window) return;
+  if (panels.length === 2) connectRadio(panels[1], origin, window);
+  else if (panels.length === 1) connectRadio(window.parent, origin, window);
 })();
