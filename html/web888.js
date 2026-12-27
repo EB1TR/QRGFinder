@@ -2,7 +2,12 @@ const web888 = (() => {
   let receiver = selectedReceiver();
   let integrated = location.hash === '#web888-sdr' && window.parent !== window;
   let peer = integrated ? window.parent.frames[0] : null;
-  const peerOrigin = () => integrated ? receiver : location.origin;
+  let channel;
+  function send(data) {
+    if (!peer || peer.closed) return;
+    if (integrated) peer.postMessage(data, receiver);
+    else channel?.postMessage(data);
+  }
   let connected = false, enabled = false, lastHz, timeout, bridgeReady = false;
   let requestedHz, previousDialHz;
   function highlightRows() {
@@ -44,7 +49,7 @@ const web888 = (() => {
       address.value = next;
       if (peer && !peer.closed) {
         bridgeReady = false;
-        peer.location.replace(new URL('sdr/window.html', location.href).href);
+        peer.location.reload();
         follow(true);
       }
       notice.textContent = 'Receptor activo · ' + receiver;
@@ -76,7 +81,7 @@ const web888 = (() => {
       clearTimeout(timeout);
       status(on ? 'Enlazando…' : 'SDR pausado', false);
       if (on) watch();
-      if (peer && !peer.closed) peer.postMessage({type:'qrg-follow', enabled:on}, peerOrigin());
+      send({type:'qrg-follow', enabled:on});
     }
     const view = document.getElementById('radioView');
     view.value = preferences.read('radioView') === 'window' ? 'window' : 'integrated';
@@ -96,7 +101,12 @@ const web888 = (() => {
         dialog.close();
         return;
       }
-      const popup = window.open(new URL('sdr/window.html', location.href).href,
+      if (typeof BroadcastChannel !== 'function') {
+        notice.textContent = 'Este navegador no admite el enlace entre ventanas. Utiliza Lado a lado.';
+        return;
+      }
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+      const popup = window.open(new URL('sdr/window.html?v=2#' + id, location.href).href,
         '_blank', 'popup=yes,width=1100,height=850,resizable=yes');
       if (!popup || popup.closed) {
         notice.textContent = 'Permite las ventanas emergentes para QRGFinder y vuelve a pulsar Abrir.';
@@ -110,6 +120,9 @@ const web888 = (() => {
         host.history.replaceState(null, '', new URL('.', location.href).href);
         integrated = false;
       }
+      channel?.close();
+      channel = new BroadcastChannel('qrg-' + id);
+      channel.onmessage = ({data}) => receive(data);
       peer = popup;
       preferences.save('radioView', 'window');
       dialog.close();
@@ -120,6 +133,8 @@ const web888 = (() => {
         if (!popup.closed) return;
         clearInterval(closeCheck);
         if (peer !== popup) return;
+        channel.close();
+        channel = null;
         peer = null;
         enabled = false;
         clearTimeout(timeout);
@@ -131,8 +146,11 @@ const web888 = (() => {
       else follow(!enabled);
     };
     window.addEventListener('message', event => {
-      if (!enabled || !peer || event.source !== peer || event.origin !== peerOrigin()) return;
-      const {type, hz, mode} = event.data || {};
+      if (integrated && event.source === peer && event.origin === receiver) receive(event.data);
+    });
+    function receive(data) {
+      if (!enabled || !peer || peer.closed) return;
+      const {type, hz, mode} = data || {};
       if (type === 'qrg-ready') {
         bridgeReady = true;
         return follow(true);
@@ -157,13 +175,13 @@ const web888 = (() => {
         document.getElementById('freqInput').value = String(currentHz / 1000);
         searchCatalog();
       } else if (newFrequency) restoreDismissed();
-    });
+    }
     if (peer && !peer.closed) follow(true);
   }
   function tune(khz) {
     if (!connected || !peer || peer.closed || !Number.isFinite(khz)) return;
     requestedHz = Math.round(khz * 1000);
-    peer.postMessage({type:'qrg-tune', khz}, peerOrigin());
+    send({type:'qrg-tune', khz});
   }
   return {init, tune, highlightRows};
 })();
