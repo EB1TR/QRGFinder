@@ -135,6 +135,28 @@ function beamSymbols(items, compact) {
   return shapes ? `<svg aria-hidden="true" class="tx-beams${compact ? ' compact' : ''}" viewBox="-54 -54 108 108">${shapes}</svg>` : '';
 }
 
+function sitePopup(items, receiver) {
+  return items.map(({row:r, point}) => {
+    const fields = [
+      ['Frecuencia', r.freq.toFixed(1) + ' kHz'],
+      ['Horario UTC', r.start && r.stop ? r.start + '–' + r.stop : ''],
+      ['Fuente', r.source.toUpperCase()],
+      ['Ubicación', r.location],
+      ['ITU', r.itu]
+    ];
+    if (receiver) {
+      fields.push(['Distancia', Math.round(haversineDistanceKm(...receiver,...point)) + ' km'],
+        ['Rumbo desde RX', String(bearing(receiver,point)).padStart(3,'0') + '°']);
+    }
+    const azimuth = txDirection(r.azi);
+    if (azimuth !== null) fields.push(['Haz de emisión', azimuth === 'ND' ? 'No direccional' : azimuth + '°']);
+    fields.push(['Coordenadas', point[0].toFixed(4) + '°, ' + Number(r.lon).toFixed(4) + '°']);
+    return '<section><strong style="color:'+colorBySource(r.source)+'">'+mapText(r.station || 'Transmisor')+
+      '</strong><dl>'+fields.filter(([,value]) => value).map(([label,value]) =>
+        '<dt>'+label+'</dt><dd>'+mapText(value)+'</dd>').join('')+'</dl></section>';
+  }).join('');
+}
+
 function drawSites() {
   markersLayer.clearLayers();
   // Agrupar por distancia en pantalla para separar ubicaciones al ampliar.
@@ -152,33 +174,16 @@ function drawSites() {
     const fill = colors.length === 1 ? colors[0] : 'conic-gradient(' + stops.join(',') + ')';
     const icon = L.divIcon({className:'site-dot',iconSize:[16,16],
       html:beamSymbols(items,groups.length > 10)+'<span style="display:block;position:absolute;inset:0;border-radius:50%;background:'+fill+';box-shadow:0 0 12px '+colors[0]+'88"></span>'});
-    let details = '';
     if (userLatLng) {
-      const km = Math.round(haversineDistanceKm(...userLatLng,...point));
-      details = km + ' km · ' + String(bearing(userLatLng,point)).padStart(3,'0') + '°';
       L.polyline(path, {color:colors[0], weight:groups.length > 12 ? 1.3 : 2.4,
         opacity:groups.length > 12 ? .55 : .97, interactive:false, className:'route'}).addTo(markersLayer);
     }
-    const label = mapText(row.itu || row.location || row.station) +
-      (items.length > 1 ? ' · ×' + items.length : '') +
-      (details ? '<br><small>' + details + '</small>' : '');
-    const popup = items.map(({row:r,point:p}) => {
-      const range = userLatLng ? ' · ' + Math.round(haversineDistanceKm(...userLatLng,...p)) + ' km' : '';
-      const tx = txLabel(r.azi);
-      return '<b style="color:'+colorBySource(r.source)+'">'+mapText(r.source.toUpperCase())+
-        '</b> · '+mapText(r.station)+'<br>'+r.freq.toFixed(1)+' kHz · '+mapText(r.location || r.itu)+range+
-        (tx ? '<br>'+tx : '')+
-        '<br><small>'+p[0].toFixed(4)+', '+r.lon.toFixed(4)+'</small>';
-    }).join('<hr>');
-    const angle = txDirection(row.azi);
-    const side = typeof angle === 'number' && Math.abs(Math.sin(angle*Math.PI/180)) > .65
-      ? (angle < 180 ? 'left' : 'right')
-      : (map.latLngToContainerPoint(point).x > map.getSize().x/2 ? 'right':'left');
-    L.marker(point,{icon,title:row.station || row.itu || ''})
-      .bindTooltip(label,{permanent:groups.length <= 6 && map.getSize().x > 630,
-        direction:side,
-        offset:[0,0], opacity:1})
-      .bindPopup(popup,{maxHeight:230}).addTo(markersLayer);
+    const marker = L.marker(point,{icon}).addTo(markersLayer);
+    marker.getElement()?.setAttribute('aria-label', 'Ver emisiones de ' + (row.location || row.itu || row.station));
+    marker.bindPopup(() => sitePopup(items, userLatLng), {
+      className:'tx-popup', minWidth:230, maxWidth:300,
+      maxHeight:Math.max(120, Math.min(340, map.getSize().y - 105))
+    });
   }
   if (userLatLng) {
     const grid = document.getElementById('locatorInput').value.toUpperCase();
@@ -205,6 +210,7 @@ function solarPosition(ms) {
 
 // Teselas transparentes en Mercator. La altura solar determina el tono de cada píxel.
 function paintTwilight(pixels, {x,y,z}, sun) {
+  pixels.fill(0); // Limpiar también las zonas donde ya ha amanecido.
   const step = 2*Math.PI / (256 * 2**z);
   const cosHour = new Float64Array(256);
   for (let i=0; i<256; i++) {
@@ -234,19 +240,30 @@ function greyLineLayer() {
   pane.style.zIndex = '250';
   pane.style.pointerEvents = 'none';
   const layer = L.gridLayer({pane:'twilight', maxZoom:18, updateWhenIdle:true});
+  // Actualizar los mismos lienzos evita que Leaflet retire la sombra y la haga reaparecer.
+  const tiles = new Map();
+  function paint({ctx, image, coords}, sun) {
+    paintTwilight(image.data, coords, sun);
+    ctx.putImageData(image,0,0);
+  }
   layer.createTile = coords => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
     const ctx = canvas.getContext('2d');
     const image = ctx.createImageData(256,256);
-    paintTwilight(image.data, coords, solarPosition(Date.now()));
-    ctx.putImageData(image,0,0);
+    const tile = {ctx, image, coords};
+    tiles.set(canvas, tile);
+    paint(tile, solarPosition(Date.now()));
     return canvas;
   };
+  layer.on('tileunload', ({tile}) => tiles.delete(tile));
+  layer.on('remove', () => tiles.clear());
   function refresh() {
-    if (!document.hidden && map.hasLayer(layer)) layer.redraw();
+    if (document.hidden || !tiles.size) return;
+    const sun = solarPosition(Date.now());
+    for (const tile of tiles.values()) paint(tile, sun);
   }
-  setInterval(refresh,60000);
+  setInterval(refresh,5000);
   document.addEventListener('visibilitychange',refresh);
   layer.on('add remove', event => map.getContainer().classList.toggle('grey-line', event.type === 'add'));
   if (preferences.read('greyLine') !== false) layer.addTo(map);

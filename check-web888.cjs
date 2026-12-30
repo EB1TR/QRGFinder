@@ -3,12 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const rx = 'http://192.0.2.10:8073', app = 'http://localhost:8000';
 const bridge = fs.readFileSync('html/web888-bridge.js','utf8');
-const code = fs.readFileSync('html/receiver.js','utf8') + fs.readFileSync('html/web888.js','utf8');
+const html = fs.readFileSync('html/index.html','utf8');
+const resetFields = html.slice(html.indexOf('function resetSearchFields'), html.indexOf('function clearFilters'));
+const code = resetFields + fs.readFileSync('html/receiver.js','utf8') + fs.readFileSync('html/web888.js','utf8');
 const fields = {radioView:{},radioViewForm:{},radioOptions:{},radioHelp:{showModal(){},close(){}},bridgeSnippet:{},receiverForm:{},receiverAddress:{},receiverNotice:{},
   radioLink:{setAttribute(){}},freqInput:{}};
 function row(hz) {
   return {dataset:{hz:String(hz)},classList:{toggle(name,on){assert.equal(name,'tuned');this.on=on;}}};
 }
+const filters = ['stationInput','langInput','powerInput','ituInput','targetInput',
+  'daysInput','locationInput','remarksInput','timeInput','distanceInput'];
+for (const id of filters) fields[id]={value:'anterior'};
+fields.freqTolInput={value:'0.5'};
 fields.freqInput.value = '>5900, <7200';
 fields.resultsBody = {rows:[row(7100500),row(7100500),row(7100501),row(6055000)]};
 const highlights = () => fields.resultsBody.rows.map(r=>r.classList.on);
@@ -92,12 +98,17 @@ vm.runInContext('web888.highlightRows()',finder);
 assert.deepEqual(highlights(),[true,false]);
 assert.deepEqual(searches,[]);
 assert.equal(restores,1);
+assert.ok(filters.every(id=>fields[id].value==='anterior'));
 receiverWindow.ext_get_freq=()=>7100500;
 sample();
 assert.deepEqual(searches,['7100.5']);
 assert.deepEqual(highlights(),[false,true]);
+assert.ok(filters.every(id=>fields[id].value===''));
+assert.equal(fields.freqTolInput.value,'0.5');
+fields.langInput.value='spa';
 receiverWindow.ext_get_mode=()=>'am';
 for (let i=0;i<10;i++) sample();
+assert.equal(fields.langInput.value,'spa');
 assert.deepEqual(searches,['7100.5']);
 fields.radioLink.onclick();
 assert.deepEqual(highlights(),[false,false]);
@@ -185,6 +196,7 @@ assert.deepEqual(searches,['7100.5']);
 radio.ext_get_freq=()=>7100000;
 poll();
 assert.deepEqual(searches,['7100.5','7100']);
+assert.equal(fields.langInput.value,'');
 popup.close();
 checkClosed();
 assert.equal(fields.radioLink.textContent,'Web-888');

@@ -172,7 +172,7 @@ const web888 = (() => {
       lastHz = currentHz;
       highlightRows();
       if (dialChanged) {
-        document.getElementById('freqInput').value = String(currentHz / 1000);
+        resetSearchFields(String(currentHz / 1000));
         searchCatalog();
       } else if (newFrequency) restoreDismissed();
     }

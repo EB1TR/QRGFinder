@@ -71,6 +71,7 @@
       color: var(--fg-muted);
     }
 
+    #appVersion { font:600 11px system-ui; color:var(--src-hfcc); white-space:nowrap; }
     .byline {
       font-size: 0.8rem;
       color: var(--fg-muted);
@@ -341,7 +342,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="map.css?v=20">
+  <link rel="stylesheet" href="map.css?v=21">
   <link rel="stylesheet" href="languages.css?v=4">
 </head>
 <body>
@@ -349,7 +350,7 @@
 <h1>
   <div class="title-left">
     <img class="brand-mark" src="qrgfinder.svg" alt="" width="42" height="42">
-    <span>QRGFinder <span class="byline">by EB1TR</span></span>
+    <span>QRGFinder <span id="appVersion">dev</span> <span class="byline">by EB1TR</span></span>
     <span class="tagline">Shortwave Broadcast &amp; Utility Station Identifier</span>
   </div>
   <span class="clocks">
@@ -587,8 +588,8 @@
 <script src="preferences.js?v=3"></script>
 <script src="runtime.js"></script>
 <script src="receiver.js"></script>
-<script src="web888.js?v=15"></script>
-<script src="map.js?v=9"></script>
+<script src="web888.js?v=16"></script>
+<script src="map.js?v=11"></script>
 <script src="catalog.js?v=15"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -1269,27 +1270,21 @@
     }
   }
 
+  function resetSearchFields(frequency = '') {
+    document.getElementById('freqInput').value = frequency;
+    for (const id of ['stationInput','langInput','powerInput','ituInput','targetInput',
+                      'daysInput','locationInput','remarksInput','timeInput','distanceInput']) {
+      document.getElementById(id).value = '';
+    }
+  }
+
   function clearFilters() {
     ++requestId;
     dismissed.clear();
     appliedQuery = null;
-    [
-      'freqInput','freqTolInput','stationInput','langInput',
-      'powerInput','ituInput','targetInput','daysInput',
-      'locationInput','remarksInput'
-    ].forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      if (id === 'freqTolInput') {
-        el.value = '1';
-      } else {
-        el.value = '';
-      }
-    });
-
-    document.getElementById('timeInput').value = '';
+    resetSearchFields();
+    document.getElementById('freqTolInput').value = '1';
     syncMinutes();
-    document.getElementById('distanceInput').value = '';
     preferences.saveFilters();
 
     LAST_DATA = [];

@@ -133,3 +133,42 @@ for (let x=56;x<64;x++) {
   const k = (128*256+x)*4;
   assert.deepEqual([...pixels.slice(k,k+3)], [4,9,40]);
 }
+
+// El amanecer debe borrar la sombra anterior al reutilizar la misma tesela.
+paintTwilight(pixels,{x:0,y:0,z:0},{declination:0,longitude:Math.PI});
+assert.equal(alpha(0),0);
+assert.equal(alpha(128),153);
+
+let refreshGrey, paints=0;
+const events = {};
+const grid = {on(name,cb){events[name]=cb}};
+const context2d = {
+  createImageData:()=>({data:pixels}),
+  putImageData(image){assert.equal(image.data,pixels); paints++}
+};
+Object.assign(mapContext, {
+  L:{gridLayer:()=>grid}, map:{createPane:()=>({style:{}})},
+  preferences:{read:()=>false},
+  document:{createElement:()=>({getContext:()=>context2d}),addEventListener(){}},
+  setInterval(fn,ms){assert.equal(ms,5000);refreshGrey=fn}
+});
+const layer = mapContext.greyLineLayer();
+const tile = layer.createTile({x:0,y:0,z:0});
+refreshGrey();
+assert.equal(paints,2);
+mapContext.document.hidden=true;
+refreshGrey();
+assert.equal(paints,2);
+mapContext.document.hidden=false;
+events.tileunload({tile});
+refreshGrey();
+assert.equal(paints,2);
+
+mapContext.mapText = String;
+mapContext.haversineDistanceKm = () => 9539;
+const station = {point:[0,1],row:{freq:17820,source:'ilg',itu:'KRE',lon:1,azi:'200'}};
+const card = mapContext.sitePopup([station],[0,0]);
+assert.match(card,/Distancia<\/dt><dd>9539 km/);
+assert.match(card,/Rumbo desde RX<\/dt><dd>090°/);
+assert.match(card,/Haz de emisión<\/dt><dd>200°/);
+assert.doesNotMatch(mapContext.sitePopup([station],null),/Rumbo desde RX/);

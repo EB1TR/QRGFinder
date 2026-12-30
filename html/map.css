@@ -403,3 +403,15 @@ h1 {
 #radioViewForm { display:grid; grid-template-columns:1fr auto; gap:6px; margin:16px 0; }
 #radioViewForm label { grid-column:1 / -1; }
 #radioView { min-width:0; }
+
+#map .tx-popup .leaflet-popup-content {
+  margin:14px 20px 14px 15px;
+  font:12px/1.45 system-ui,sans-serif;
+  overflow-wrap:anywhere;
+}
+#map .tx-popup section + section { margin-top:12px; padding-top:12px; border-top:1px solid #465166; }
+#map .tx-popup strong { font-size:14px; }
+#map .tx-popup dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; margin:9px 0 0; }
+#map .tx-popup dt { color:#b5c5dc; }
+#map .tx-popup dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+#map .tx-popup .leaflet-popup-close-button { color:#cedbed; }
